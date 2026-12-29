@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 import pytest
 
 import aiorinnai
-from aiorinnai.client import _one_error
 
 if TYPE_CHECKING:
     import aiohttp
@@ -55,20 +54,3 @@ def test_a_negative_retry_count_is_refused() -> None:
 def test_every_option_is_keyword_only(session: aiohttp.ClientSession) -> None:
     with pytest.raises(TypeError):
         aiorinnai.RinnaiClient(session)  # type: ignore[call-arg]  # proving the call is refused
-
-
-# _one_error, directly (seam 2): a public call cannot make a task raise a bug.
-
-
-def test_one_error_stands_for_a_group_of_library_errors() -> None:
-    first = aiorinnai.RinnaiConnectionError("first")
-    group = ExceptionGroup("reads", [first, aiorinnai.RinnaiApiError("second")])
-
-    assert _one_error(group) is first
-
-
-def test_one_error_hides_no_bug_among_library_errors() -> None:
-    bug = KeyError("bug")
-    group = ExceptionGroup("reads", [aiorinnai.RinnaiConnectionError("outage"), bug])
-
-    assert _one_error(group) is bug

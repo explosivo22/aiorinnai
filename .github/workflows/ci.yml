@@ -48,6 +48,9 @@ jobs:
     - name: Type checking
       run: mypy
 
+    - name: Every type ignore says why
+      run: pre-commit run type-ignore-reason --all-files
+
     - name: Lint workflows and shell scripts
       if: matrix.python-version == '3.12'
       run: |

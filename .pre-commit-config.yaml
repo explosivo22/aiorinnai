@@ -60,6 +60,11 @@ repos:
         entry: shellcheck
         language: system
         types: [shell]
+      - id: type-ignore-reason
+        name: every type ignore says why (CODING_STANDARDS.md §4.3.6)
+        entry: '#\s*type:\s*ignore(\[[^]]*\])?\s*$'
+        language: pygrep
+        types_or: [python, pyi]
       - id: check-commit-msg
         name: commit message (Conventional Commits)
         entry: scripts/check-commit-msg

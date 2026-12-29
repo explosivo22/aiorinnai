@@ -102,3 +102,14 @@ def test_fails_when_the_dev_tools_are_not_installed(tmp_path: Path) -> None:
     assert "missing dev tools" in result.stderr
     assert "ruff" in result.stderr
     assert "--group dev" in result.stderr
+
+
+def test_fails_when_uv_sync_left_a_lock_file(tmp_path: Path) -> None:
+    doctor = copy_doctor(tmp_path, ">=3.12")
+    (tmp_path / "uv.lock").write_text("version = 1\n")
+
+    result = run_doctor(sys.executable, doctor=doctor)
+
+    assert result.returncode == 1
+    assert "uv.lock" in result.stderr
+    assert "pip install --group dev -e ." in result.stderr

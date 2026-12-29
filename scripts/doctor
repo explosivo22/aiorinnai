@@ -6,7 +6,7 @@
 #
 # Fails, with a message saying why, when the interpreter cannot start, is
 # older than requires-python in pyproject.toml, cannot run asyncio, or lacks
-# the dev tools that pre-commit and CI call.
+# the dev tools that pre-commit and CI call; or when uv.lock shows `uv sync` ran.
 set -u
 
 python=${1:-python}
@@ -16,6 +16,11 @@ fail() {
     echo "doctor: $*" >&2
     exit 1
 }
+
+# This project installs with pip (CONTRIBUTING.md, CI). `uv sync` instead
+# rebuilds the venv from its own lock file and leaves uv.lock behind.
+[ ! -e "$(dirname "$0")/../uv.lock" ] ||
+    fail "uv.lock found: this project installs with pip, not uv sync. Delete uv.lock and reinstall with: python -m pip install --group dev -e ."
 
 floor=$(sed -n 's/^requires-python *= *">= *\([0-9][0-9.]*\)".*/\1/p' "$pyproject")
 [ -n "$floor" ] || fail "no requires-python = \">=X.Y\" line in $pyproject"

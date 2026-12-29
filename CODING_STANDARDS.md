@@ -98,7 +98,7 @@ These standards apply to all code in this repository. Read them before you write
 3. `Any` is allowed only where a type cannot be expressed, and in this library that means raw JSON at the transport boundary. Give it one named alias, e.g. `type JSONObject = dict[str, Any]`, in a single module. If a parameter genuinely accepts any value, annotate it `object`, not `Any`. A callback whose return value is ignored returns `object`. [Typing: best practices, Any vs object](https://typing.python.org/en/latest/reference/best_practices.html#using-any-and-object)
 4. Use `TypedDict` only for raw wire shapes: request bodies the library builds, and the JSON-serialisable token dict handed to `on_tokens_updated`. Parsed data is a model (§6), never a `TypedDict`. *(project convention; model rationale in §6)*
 5. Use `typing.Protocol` for a seam that tests or callers substitute, such as a transport. Do not add `@runtime_checkable` unless something actually calls `isinstance` on it, because runtime checks "check only the presence of given attributes, ignoring their type signatures". [typing.Protocol](https://docs.python.org/3/library/typing.html#typing.Protocol)
-6. `cast()` and `# type: ignore` are last resorts. Every `# type: ignore` MUST name its code (`# type: ignore[arg-type]`) and carry a comment that says why. mypy's `ignore-without-code` and `warn_unused_ignores` enforce this, and Ruff's `PGH003` flags a bare ignore. [mypy: ignore-without-code](https://mypy.readthedocs.io/en/stable/error_code_list2.html), [PGH003](https://docs.astral.sh/ruff/rules/blanket-type-ignore/)
+6. `cast()` and `# type: ignore` are last resorts. Every `# type: ignore` MUST name its code (`# type: ignore[arg-type]`) and carry a comment that says why. mypy's `ignore-without-code` and `warn_unused_ignores` and Ruff's `PGH003` enforce the code; the `type-ignore-reason` pre-commit hook enforces the comment. [mypy: ignore-without-code](https://mypy.readthedocs.io/en/stable/error_code_list2.html), [PGH003](https://docs.astral.sh/ruff/rules/blanket-type-ignore/)
 
 ---
 
@@ -203,7 +203,7 @@ The exact names are defined in `errors.py`. The four categories and their meanin
        async with self._session.request(method, url, json=body, headers=headers,
                                         timeout=self._timeout) as resp:
            if resp.status >= 400:
-               raise error_for_status(resp.status, target, authorized=authorized)
+               raise _error_for_status(resp.status, target, authorized=authorized)
            raw = await resp.read()
    except TimeoutError as err:
        raise RinnaiConnectionError("Timed out talking to the Rinnai cloud") from err
