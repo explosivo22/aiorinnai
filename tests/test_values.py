@@ -27,7 +27,7 @@ APP_CELSIUS = (
 
 
 def test_the_wheel_is_the_apps() -> None:
-    assert values.TEMPERATURES == APP_WHEEL
+    assert values._TEMPERATURES == APP_WHEEL
 
 
 def test_with_no_limits_the_options_are_the_apps_defaults_98_to_140() -> None:
@@ -69,14 +69,14 @@ def test_options_are_the_wheel_values_within_the_limits(
     ("fahrenheit", "celsius"), list(zip(APP_WHEEL, APP_CELSIUS, strict=True))
 )
 def test_celsius_is_what_the_app_shows(fahrenheit: int, celsius: int) -> None:
-    assert values.celsius(fahrenheit) == celsius
+    assert values._celsius(fahrenheit) == celsius
 
 
 @given(st.integers(-1000, 1000))
 def test_celsius_rounds_to_the_nearest_degree(fahrenheit: int) -> None:
     """Invariant: the result is within half a degree of the exact conversion."""
     exact = (fahrenheit - 32) * 5 / 9
-    assert abs(values.celsius(fahrenheit) - exact) <= 0.5
+    assert abs(values._celsius(fahrenheit) - exact) <= 0.5
 
 
 def test_a_fahrenheit_option_is_returned_as_the_tables_value() -> None:
@@ -99,7 +99,7 @@ def test_a_celsius_option_converts_to_its_fahrenheit_wheel_value(
 @given(st.sampled_from(APP_WHEEL))
 def test_celsius_round_trips_through_the_options(fahrenheit: int) -> None:
     """Invariant: every option, shown in Celsius, converts back to itself."""
-    shown = values.celsius(fahrenheit)
+    shown = values._celsius(fahrenheit)
     assert (
         values.checked_temperature(shown, TemperatureUnit.CELSIUS, APP_WHEEL)
         == fahrenheit
@@ -139,15 +139,15 @@ def test_the_duration_tables_are_the_apps() -> None:
     assert values.CONTROL_R_DURATIONS == (5, 15, 30, 60, 120, 240, 360)
 
 
-def test_a_duration_option_is_returned_as_the_tables_value() -> None:
-    result = values.checked_duration(15.0, values.RWM200_DURATIONS)
+def test_a_listed_duration_is_returned() -> None:
+    result = values.checked_duration(15, values.RWM200_DURATIONS)
     assert result == 15
     assert type(result) is int
 
 
-@pytest.mark.parametrize("duration", [0, 1, 10, 15.5, 120, -5, True])
+@pytest.mark.parametrize("duration", [0, 1, 10, 120, -5, True])
 def test_a_duration_off_the_rwm200_options_raises_the_validation_error(
-    duration: float,
+    duration: int,
 ) -> None:
     with pytest.raises(RinnaiValidationError):
         values.checked_duration(duration, values.RWM200_DURATIONS)

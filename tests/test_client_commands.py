@@ -16,7 +16,6 @@ import pytest
 from yarl import URL
 
 import aiorinnai
-from aiorinnai.models import parse
 from tests.fixtures import fixture
 from tests.tokens import SECRET_HASH_ACCOUNT_ID, claims, refreshed, saved_tokens
 
@@ -42,7 +41,7 @@ def water_heater(
     record: JSONObject = fixture("GetDevice")["data"]["getDevice"]
     record["shadow"] = {**record["shadow"], **(shadow or {})}
     status = {**fixture("shadow_serial"), **(module or {})}
-    return parse(aiorinnai.WaterHeater, {**record, "module": status}, "a heater")
+    return aiorinnai.WaterHeater.from_dict({**record, "module": status})
 
 
 def patches(mock: aioresponses, url: str = SHADOW) -> list[object]:
@@ -88,7 +87,7 @@ async def test_a_celsius_temperature_is_sent_as_its_fahrenheit_option(
     ]
 
 
-async def test_a_temperature_within_the_heaters_own_limits_is_sent(
+async def test_a_temperature_within_the_water_heaters_own_limits_is_sent(
     mock: aioresponses, session: aiohttp.ClientSession
 ) -> None:
     accept(mock)
@@ -110,7 +109,7 @@ async def test_a_temperature_within_the_heaters_own_limits_is_sent(
         (48, aiorinnai.TemperatureUnit.CELSIUS),
     ],
 )
-async def test_a_temperature_the_heater_does_not_offer_sends_nothing(
+async def test_a_temperature_the_water_heater_does_not_offer_sends_nothing(
     mock: aioresponses,
     session: aiohttp.ClientSession,
     temperature: float,
@@ -258,8 +257,10 @@ async def test_set_timezone_sends_the_posix_string(
 
     await client(session).set_timezone(water_heater(), timezone=timezone)
 
-    assert patches(mock) == [{"timezone": str(timezone)}]
-    assert type(patches(mock)[0]["timezone"]) is str  # type: ignore[index]
+    (sent,) = patches(mock)
+    assert sent == {"timezone": str(timezone)}
+    assert isinstance(sent, dict)
+    assert type(sent["timezone"]) is str  # the POSIX string, not the enum
 
 
 @pytest.mark.parametrize("timezone", ["America/Chicago", "UTC", ""])
@@ -402,10 +403,8 @@ async def test_the_thing_name_is_escaped_in_the_path(
 ) -> None:
     record: JSONObject = fixture("GetDevice")["data"]["getDevice"]
     record["thing_name"] = "a/b?c"
-    odd = parse(
-        aiorinnai.WaterHeater,
-        {**record, "module": fixture("shadow_serial")},
-        "a heater",
+    odd = aiorinnai.WaterHeater.from_dict(
+        {**record, "module": fixture("shadow_serial")}
     )
     url = "https://prod.iotapi-rinnai.us/old/thing/a%2Fb%3Fc/shadow"
     mock.patch(url, body="success")

@@ -367,6 +367,10 @@ class RinnaiClient:
         Recirculation Schedules again, as the app's payload does. The cloud
         may report the old state for a few minutes afterwards.
 
+        Args:
+            water_heater: The Water Heater to change.
+            enabled: True to turn Vacation Mode on, False to turn it off.
+
         Raises:
             RinnaiAuthenticationError: The tokens were refused; sign in again.
             RinnaiConnectionError: The Rinnai cloud could not be reached.
@@ -382,11 +386,16 @@ class RinnaiClient:
     async def set_operation_enabled(
         self, water_heater: WaterHeater, *, enabled: bool
     ) -> None:
-        """Turn the Water Heater on or off. Unverified: the official app never does.
+        """Turn the Water Heater on or off, which the official app never does.
 
-        Sends ``set_operation_enabled``, which the cloud's shadow model holds
-        but no screen of the official app writes (apk-5.1.1.md §4). 0.5.1
-        sent it too; whether the Water Heater obeys is not proven.
+        Unverified: sends ``set_operation_enabled``, which the cloud's shadow
+        model holds but no screen of the official app writes (apk-5.1.1.md
+        §4). 0.5.1 sent it too; whether the Water Heater obeys is not proven.
+        The cloud may report the old state for a few minutes afterwards.
+
+        Args:
+            water_heater: The Water Heater to change.
+            enabled: True to turn it on, False to turn it off.
 
         Raises:
             RinnaiAuthenticationError: The tokens were refused; sign in again.
@@ -398,7 +407,8 @@ class RinnaiClient:
     async def request_maintenance_retrieval(self, water_heater: WaterHeater) -> None:
         """Ask the Module for fresh diagnostic values, as the app's status screen does.
 
-        The values arrive in the Water Heater's ``info`` on a later read.
+        The values arrive in the Water Heater's ``info`` on a later read,
+        which may take a few minutes.
 
         Raises:
             RinnaiAuthenticationError: The tokens were refused; sign in again.
@@ -409,6 +419,8 @@ class RinnaiClient:
 
     async def set_timezone(self, water_heater: WaterHeater, *, timezone: str) -> None:
         """Set the Water Heater's timezone, which its schedules run by.
+
+        The cloud may report the old timezone for a few minutes afterwards.
 
         Args:
             water_heater: The Water Heater to change.

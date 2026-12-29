@@ -17,15 +17,15 @@ if TYPE_CHECKING:
 
 # The app's temperature wheel, °F: steps of 2 to 110, then of 5 to 185
 # (OverviewFragment).
-TEMPERATURES: Final = (
+_TEMPERATURES: Final = (
     *range(98, 110, 2),
     *range(110, 186, 5),
 )
 
 # What the app assumes when the shadow reports no limit
 # (OverviewFragment.updateTempWheelRange).
-DEFAULT_MINIMUM_TEMPERATURE: Final = 98
-DEFAULT_MAXIMUM_TEMPERATURE: Final = 140
+_DEFAULT_MINIMUM_TEMPERATURE: Final = 98
+_DEFAULT_MAXIMUM_TEMPERATURE: Final = 140
 
 # Recirculation durations in minutes, by Module (OverviewFragment).
 RWM200_DURATIONS: Final = (5, 15, 30, 45, 60)
@@ -69,12 +69,12 @@ def temperature_options(minimum: int | None, maximum: int | None) -> tuple[int, 
         maximum: The shadow's ``maximum_domestic_temperature``, or None for
             the app's default of 140.
     """
-    low = DEFAULT_MINIMUM_TEMPERATURE if minimum is None else minimum
-    high = DEFAULT_MAXIMUM_TEMPERATURE if maximum is None else maximum
-    return tuple(t for t in TEMPERATURES if low <= t <= high)
+    low = _DEFAULT_MINIMUM_TEMPERATURE if minimum is None else minimum
+    high = _DEFAULT_MAXIMUM_TEMPERATURE if maximum is None else maximum
+    return tuple(t for t in _TEMPERATURES if low <= t <= high)
 
 
-def celsius(fahrenheit: int) -> int:
+def _celsius(fahrenheit: int) -> int:
     """Return a °F value in °C, rounded as the app shows it.
 
     The app shows ``Math.round((F - 32) * 5 / 9)``, which rounds halves up;
@@ -84,7 +84,7 @@ def celsius(fahrenheit: int) -> int:
 
 
 def checked_temperature(
-    temperature: float, unit: TemperatureUnit, options: Iterable[int]
+    temperature: float, unit: TemperatureUnit, options: tuple[int, ...]
 ) -> int:
     """Return the °F option ``temperature`` stands for.
 
@@ -94,37 +94,34 @@ def checked_temperature(
     Raises:
         RinnaiValidationError: ``temperature`` is not one of ``options``.
     """
-    offered = tuple(options)
+    # Keyed by the value as given; 120.0 finds 120, as floats hash like ints.
+    shown: dict[float, int]
     if unit is TemperatureUnit.CELSIUS:
-        matches = [t for t in offered if celsius(t) == temperature]
-        shown = ", ".join(str(celsius(t)) for t in offered)
+        shown = {_celsius(t): t for t in options}  # one °C per option (spec 0001)
         symbol = "°C"
     else:
-        matches = [t for t in offered if t == temperature]
-        shown = ", ".join(str(t) for t in offered)
+        shown = {t: t for t in options}
         symbol = "°F"
-    if not matches:
+    if temperature not in shown:
         raise RinnaiValidationError(
             f"The Water Heater does not offer {temperature} {symbol}; "
-            f"it offers {shown or 'none'}"
+            f"it offers {_listed(shown)}"
         )
-    return matches[0]
+    return shown[temperature]
 
 
-def checked_duration(duration: float, options: Iterable[int]) -> int:
+def checked_duration(duration: int, options: tuple[int, ...]) -> int:
     """Return the Recirculation duration option ``duration`` stands for.
 
     Raises:
         RinnaiValidationError: ``duration`` is not one of ``options``.
     """
-    offered = tuple(options)
-    for option in offered:
-        if option == duration and not isinstance(duration, bool):
-            return option
-    raise RinnaiValidationError(
-        f"The Module does not offer a Recirculation duration of {duration} "
-        f"minutes; it offers {', '.join(str(o) for o in offered)}"
-    )
+    if duration not in options:
+        raise RinnaiValidationError(
+            f"The Module does not offer a Recirculation duration of {duration} "
+            f"minutes; it offers {_listed(options)}"
+        )
+    return options[options.index(duration)]
 
 
 def checked_timezone(timezone: str) -> Timezone:
@@ -135,7 +132,12 @@ def checked_timezone(timezone: str) -> Timezone:
     """
     try:
         return Timezone(timezone)
-    except ValueError:
+    except ValueError as err:
         raise RinnaiValidationError(
             f"{timezone!r} is not a timezone the app offers; use a Timezone"
-        ) from None
+        ) from err
+
+
+def _listed(options: Iterable[float]) -> str:
+    """Name the options offered, for a validation message."""
+    return ", ".join(str(option) for option in options) or "none"

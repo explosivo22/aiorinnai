@@ -18,13 +18,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `SENSITIVE_KEYS`, the keys to redact from `raw` before showing it in diagnostics.
 - Commands, each sending exactly the official app's payload to the app's shadow URL, with the ID token as Bearer: `set_temperature`, `start_recirculation`, `stop_recirculation`, `set_recirculation_duration` (which, as in the app, also stops Recirculation), `set_vacation_mode`, `request_maintenance_retrieval` and `set_timezone`. `set_operation_enabled` turns the Water Heater on or off; the official app never sends it, so it is unverified. Each takes a `WaterHeater`, returns `None` and raises on failure.
 - `WaterHeater.temperature_options` and `WaterHeater.recirculation_duration_options`: the values the app offers for that Water Heater and its Module. A command given any other value raises `RinnaiValidationError` before anything is sent; nothing is rounded or clamped. A Celsius temperature is accepted when it is one of the options as the app shows it in Celsius.
-- `Timezone`, the app's 12 timezones as POSIX strings, and `TemperatureUnit` as a `StrEnum`.
+- `Timezone`, the app's 12 timezones as POSIX strings.
 - A new error tree. `RinnaiAuthenticationError` (with `RinnaiInvalidCredentialsError`, `RinnaiAccountNotFoundError`, `RinnaiAccountNotConfirmedError` and `RinnaiPasswordResetRequiredError`), `RinnaiConnectionError` (with `RinnaiRateLimitError`), `RinnaiApiError` (with `RinnaiNotFoundError`) and `RinnaiValidationError` all derive from `RinnaiError`.
 
 ### Changed
 
 - **Breaking:** Python 3.12 or later is required.
 - **Breaking:** the 0.5.1 constants are no longer in `aiorinnai.const`.
+- `TemperatureUnit` is now a `StrEnum` with the same values, naming the unit of a command's argument.
 - mashumaro is now a dependency. pycognito, boto3, botocore and attrs no longer are: the runtime dependencies are aiohttp and mashumaro only.
 - The package is built with hatchling. The source distribution now includes the tests.
 - `RinnaiError` is now the base of the new error tree.
