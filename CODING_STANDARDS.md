@@ -401,125 +401,7 @@ async def set_temperature(self, water_heater: WaterHeater, *, temperature: int) 
 
 ## 13. Tooling configuration
 
-Below is the reference configuration. Every non-default choice is explained in a comment. Prefer an explicit `select` over `extend-select` or `ALL`: Ruff says "Prefer lint.select over lint.extend-select to make your rule set explicit", and "Enabling ALL will implicitly enable new rules whenever you upgrade." [Ruff: linter, rule selection](https://docs.astral.sh/ruff/linter/#rule-selection)
-
-```toml
-[tool.ruff]
-line-length = 88                     # formatter default; E501 stays on and the formatter wraps best-effort
-# target-version is deliberately unset: Ruff derives it from project.requires-python.
-
-[tool.ruff.lint]
-select = [
-  "A",      # builtin shadowing
-  "ARG",    # unused arguments
-  "ASYNC",  # blocking calls in async code, dangling timeouts
-  "B",      # bugbear (B904 raise-from)
-  "BLE",    # blind except
-  "C4",     # comprehensions
-  "D",      # docstrings (google convention below)
-  "DTZ",    # naive datetimes
-  "E", "W", # pycodestyle
-  "ERA",    # commented-out code
-  "F",      # pyflakes
-  "FBT",    # boolean positional args
-  "G",      # logging format (G004 f-strings)
-  "I",      # import sorting + required __future__ import
-  "LOG",    # logging misuse (LOG015 root logger)
-  "N",      # pep8-naming
-  "PERF",   # performance anti-patterns
-  "PGH",    # blanket type: ignore / noqa
-  "PIE",
-  "PL",     # pylint
-  "PT",     # pytest style
-  "PTH",    # pathlib
-  "RET",    # return consistency
-  "RSE",    # raise style
-  "RUF",    # ruff-specific (RUF006 dangling task, RUF012 mutable class default, RUF100 unused noqa)
-  "S",      # bandit: secrets, insecure randomness
-  "SIM",
-  "SLF",    # private member access
-  "T20",    # print
-  "TC",     # type-checking-only imports
-  "TID",    # banned relative imports and banned APIs (table below)
-  "TRY",    # tryceratops
-  "UP",     # pyupgrade to the requires-python floor
-]
-ignore = [
-  "TRY003",   # messages carry call-specific context (§7.3); a class per message is not useful
-  "PLR0913",  # keyword-only options (§5.2) push argument counts past the default
-  "D105",     # magic methods are documented by the data model, not per class
-]
-
-[tool.ruff.lint.per-file-ignores]
-"tests/**" = [
-  "S101",     # pytest uses bare assert
-  "SLF001",   # tests may inspect private state
-  "PLR2004",  # literal expected values are the point of a test
-  "D",        # test names are the documentation
-]
-
-[tool.ruff.lint.pydocstyle]
-convention = "google"
-
-[tool.ruff.lint.isort]
-known-first-party = ["aiorinnai"]
-required-imports = ["from __future__ import annotations"]   # §2.2
-
-[tool.ruff.lint.flake8-tidy-imports]
-ban-relative-imports = "all"
-
-[tool.ruff.lint.flake8-tidy-imports.banned-api]   # TID251: mechanical rules from §7.3 and §8
-"boto3".msg = "blocking AWS SDK; use the in-house async Cognito client (ADR 0001)"
-"botocore".msg = "blocking AWS SDK; use the in-house async Cognito client (ADR 0001)"
-"pycognito".msg = "blocking; use the in-house async Cognito client (ADR 0001)"
-"requests".msg = "blocking HTTP; use the injected aiohttp session (§8.4)"
-"contextlib.suppress".msg = "hides failures; raise a library error instead (§7.3.4)"
-"time.sleep".msg = "blocks the event loop; use await asyncio.sleep (§8.1)"
-
-[tool.ruff.lint.flake8-bandit]
-check-typed-exception = true   # S110/S112 also flag `except SomeError: pass/continue` (§7.3.4)
-
-[tool.ruff.lint.flake8-type-checking]
-# mashumaro resolves model annotations at runtime; their types must not move under TYPE_CHECKING.
-runtime-evaluated-base-classes = ["mashumaro.DataClassDictMixin"]
-
-[tool.ruff.format]
-docstring-code-format = true         # format code examples inside docstrings
-exclude = ["*.md"]                   # Markdown examples are laid out by hand (Good/Bad pairs side by side)
-
-[tool.mypy]
-strict = true                        # see the list of included flags in the mypy docs
-warn_unreachable = true              # not part of --strict
-enable_error_code = [                # optional checks, none implied by --strict
-  "ignore-without-code",
-  "redundant-expr",
-  "truthy-bool",
-  "possibly-undefined",
-  "unused-awaitable",
-  "explicit-override",
-  "deprecated",
-  "exhaustive-match",
-]
-files = ["aiorinnai", "tests"]
-# No global ignore_missing_imports. If a dependency ships no types, add a
-# [[tool.mypy.overrides]] entry for that module alone, with a comment saying why.
-
-[tool.pytest]                        # native TOML table, pytest >= 9
-strict = true
-testpaths = ["tests"]
-filterwarnings = ["error"]
-asyncio_mode = "auto"
-asyncio_default_fixture_loop_scope = "function"
-markers = ["live: hits the real Rinnai cloud; needs RINNAI_EMAIL and RINNAI_PASSWORD (§12.11)"]
-
-[tool.coverage.run]
-source = ["aiorinnai"]
-branch = true
-
-[tool.coverage.report]
-fail_under = 100                     # 100 % lines and branches (§12.9)
-exclude_also = ["if TYPE_CHECKING:"]
-```
+The configuration lives in `pyproject.toml`, and nowhere else: every non-default choice carries its reason in a comment beside it. Change a setting there and keep its comment current. Prefer an explicit `select` over `extend-select` or `ALL`: Ruff says "Prefer lint.select over lint.extend-select to make your rule set explicit", and "Enabling ALL will implicitly enable new rules whenever you upgrade." [Ruff: linter, rule selection](https://docs.astral.sh/ruff/linter/#rule-selection)
 
 Sources:
 - [Ruff settings](https://docs.astral.sh/ruff/settings/) and [Ruff rules](https://docs.astral.sh/ruff/rules/)
@@ -531,7 +413,7 @@ During the rebuild (spec 0001), `pyproject.toml` may also carry `LEGACY` lists t
 Rules for using the tools:
 1. CI MUST run `ruff format --check`, `ruff check`, `mypy` and `pytest` on every supported Python version. All four must pass before merge.
 2. Every `# noqa` MUST name its codes and say why (`# noqa: S105 - public Cognito client id`). Ruff's `PGH004` flags blanket `noqa`, and `RUF100` flags stale ones. [PGH004](https://docs.astral.sh/ruff/rules/blanket-noqa/), [RUF100](https://docs.astral.sh/ruff/rules/unused-noqa/)
-3. A mechanical rule is enforced by a check, not left to review. When you add a rule that is a fixed pattern (a banned API, an import shape), add it to the ruff configuration above in the same change. *(project convention)*
+3. A mechanical rule is enforced by a check, not left to review. When you add a rule that is a fixed pattern (a banned API, an import shape), add it to the ruff configuration in `pyproject.toml` in the same change. *(project convention)*
 4. pre-commit runs the project's own ruff and mypy as `repo: local` hooks, so the hook and CI share one version and one configuration from `pyproject.toml`. Do not pin a separate tool version or extra dependencies in `.pre-commit-config.yaml`. [pre-commit: repository local hooks](https://pre-commit.com/#repository-local-hooks) *(project convention)*
 5. Run the tests with asyncio debug mode on (`PYTHONASYNCIODEBUG=1` or `python -X dev`) at least in CI. It logs callbacks slower than 100 ms, which exposes blocking calls. [asyncio-dev: debug mode](https://docs.python.org/3/library/asyncio-dev.html#debug-mode)
 
