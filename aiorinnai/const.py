@@ -31,11 +31,11 @@ CLIENT_ID: Final = "42iagb39nn9vukjmphb9tda8g8"
 CLIENT_SECRET: Final = "1qr15pqvv1plh1i318nbi8s8rahcd9ghdv79dhhgsv9mrj3hklmk"  # noqa: S105  # public: shipped in the app
 # The old React Native app's client, which has no secret. Tokens it issued
 # keep refreshing through it until the next sign-in (ADR 0002).
-LEGACY_CLIENT_ID: Final = "5ghq3i6k4p9s7dfu34ckmec91"
+_LEGACY_CLIENT_ID: Final = "5ghq3i6k4p9s7dfu34ckmec91"
 # Each app client the library refreshes through, and its secret if it has one.
 APP_CLIENT_SECRETS: Final[Mapping[str, str | None]] = {
     CLIENT_ID: CLIENT_SECRET,
-    LEGACY_CLIENT_ID: None,
+    _LEGACY_CLIENT_ID: None,
 }
 
 # The app refreshes the ID token this long before its exp (TokenManager).

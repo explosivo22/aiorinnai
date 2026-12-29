@@ -16,7 +16,7 @@ from hypothesis import strategies as st
 from yarl import URL
 
 import aiorinnai
-from aiorinnai.transport import Transport, error_for_status
+from aiorinnai.transport import Transport, _error_for_status
 
 if TYPE_CHECKING:
     from aioresponses import aioresponses
@@ -84,7 +84,7 @@ def test_error_for_status(
     *, status: int, authorized: bool, error: type[aiorinnai.RinnaiError]
 ) -> None:
     assert (
-        type(error_for_status(status, "GET example.com", authorized=authorized))
+        type(_error_for_status(status, "GET example.com", authorized=authorized))
         is error
     )
 
@@ -95,7 +95,7 @@ def test_every_error_status_maps_to_one_category(
 ) -> None:
     """Invariant: 5xx and 429 mean retry later; 401/403 mean sign in again only
     when the Account's token was sent; every other 4xx is an API error."""
-    error = error_for_status(status, "GET example.com", authorized=authorized)
+    error = _error_for_status(status, "GET example.com", authorized=authorized)
     if status >= 500 or status == 429:
         assert isinstance(error, aiorinnai.RinnaiConnectionError)
     elif status in {401, 403} and authorized:
@@ -105,7 +105,7 @@ def test_every_error_status_maps_to_one_category(
 
 
 def test_status_error_names_what_failed_and_no_more() -> None:
-    error = error_for_status(500, "PATCH prod.iotapi-rinnai.us", authorized=True)
+    error = _error_for_status(500, "PATCH prod.iotapi-rinnai.us", authorized=True)
     assert str(error) == (
         "Rinnai cloud returned HTTP 500 for PATCH prod.iotapi-rinnai.us"
     )

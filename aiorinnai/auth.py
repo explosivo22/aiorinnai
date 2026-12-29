@@ -16,7 +16,7 @@ import logging
 import secrets
 import time
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Final, TypedDict, TypeGuard
+from typing import TYPE_CHECKING, Final, TypedDict, TypeGuard, override
 
 from aiorinnai.const import (
     APP_CLIENT_SECRETS,
@@ -38,6 +38,7 @@ from aiorinnai.errors import (
     RinnaiValidationError,
 )
 from aiorinnai.srp import SrpSession, secret_hash, timestamp
+from aiorinnai.transport import TokenSource
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -221,7 +222,7 @@ def _expiry(id_token: str) -> int:
     raise RinnaiApiError("Cognito sent an ID token with no exp claim")
 
 
-class Auth:
+class Auth(TokenSource):
     """Sign an Account in, keep its tokens fresh, and report each change."""
 
     def __init__(
@@ -340,6 +341,7 @@ class Auth:
             _LOGGER.debug("Signed in through app client %s", CLIENT_ID)
             await self._notify()
 
+    @override
     async def id_token(self) -> str:
         """Return the ID token, refreshing first if it expires within 5 minutes.
 
@@ -358,6 +360,7 @@ class Auth:
             await self._notify()
             return self._require()["id_token"]
 
+    @override
     async def refresh_id_token(self, rejected: str) -> str:
         """Refresh because the cloud refused ``rejected``, unless done already.
 

@@ -25,11 +25,11 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
 type JSONObject = dict[str, Any]
-type HttpMethod = Literal["GET", "POST", "PATCH"]
+type _HttpMethod = Literal["GET", "POST", "PATCH"]
 # Maps an error response (status 400 and above, and its body) to the library
 # error it means, or None to fall back to the status alone. Cognito needs it:
 # it answers every failure with HTTP 400 and its code in the body.
-type ErrorBodyMapper = Callable[[int, bytes], RinnaiError | None]
+type _ErrorBodyMapper = Callable[[int, bytes], RinnaiError | None]
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -43,7 +43,7 @@ _TOO_MANY_REQUESTS: Final = 429
 _SERVER_ERROR: Final = 500
 
 
-def error_for_status(status: int, target: str, *, authorized: bool) -> RinnaiError:
+def _error_for_status(status: int, target: str, *, authorized: bool) -> RinnaiError:
     """Return the library error for an HTTP error status (400 and above).
 
     Args:
@@ -87,7 +87,7 @@ class _UnauthorizedError(Exception):
     """A 401 to an authorized request: refresh and retry. Never leaves this module."""
 
 
-def _target(method: HttpMethod, url: str) -> str:
+def _target(method: _HttpMethod, url: str) -> str:
     """Name a request in messages and logs by method and host, never by path."""
     return f"{method} {urlsplit(url).hostname}"
 
@@ -124,13 +124,13 @@ class Transport:
 
     async def request(
         self,
-        method: HttpMethod,
+        method: _HttpMethod,
         url: str,
         *,
         headers: Mapping[str, str] | None = None,
         body: JSONObject | None = None,
         tokens: TokenSource | None = None,
-        error_body: ErrorBodyMapper | None = None,
+        error_body: _ErrorBodyMapper | None = None,
     ) -> bytes:
         """Send one request and return the response body.
 
@@ -195,13 +195,13 @@ class Transport:
 
     async def request_json(
         self,
-        method: HttpMethod,
+        method: _HttpMethod,
         url: str,
         *,
         headers: Mapping[str, str] | None = None,
         body: JSONObject | None = None,
         tokens: TokenSource | None = None,
-        error_body: ErrorBodyMapper | None = None,
+        error_body: _ErrorBodyMapper | None = None,
     ) -> JSONObject:
         """Send one request and return the JSON object it answers with.
 
@@ -275,7 +275,7 @@ class Transport:
 
     async def _with_retries(
         self,
-        method: HttpMethod,
+        method: _HttpMethod,
         url: str,
         headers: Mapping[str, str],
         body: JSONObject | None,
@@ -283,7 +283,7 @@ class Transport:
         *,
         authorized: bool = False,
         signal_unauthorized: bool = False,
-        error_body: ErrorBodyMapper | None = None,
+        error_body: _ErrorBodyMapper | None = None,
     ) -> bytes:
         """Send the request, retrying only timeouts and connection failures."""
         failures = 0
@@ -315,7 +315,7 @@ class Transport:
 
     async def _send(
         self,
-        method: HttpMethod,
+        method: _HttpMethod,
         url: str,
         headers: Mapping[str, str],
         body: JSONObject | None,
@@ -323,7 +323,7 @@ class Transport:
         *,
         authorized: bool,
         signal_unauthorized: bool,
-        error_body: ErrorBodyMapper | None,
+        error_body: _ErrorBodyMapper | None,
     ) -> bytes:
         """Send the request once and return the body of a successful response."""
         if self._session is None:
@@ -342,5 +342,5 @@ class Transport:
                     mapped = error_body(resp.status, await resp.read())
                     if mapped is not None:
                         raise mapped
-                raise error_for_status(resp.status, target, authorized=authorized)
+                raise _error_for_status(resp.status, target, authorized=authorized)
             return await resp.read()
