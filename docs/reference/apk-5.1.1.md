@@ -61,17 +61,17 @@ UserAgent (config):     "aws-amplify-cli/2.0"
 
 ### 1.4 API keys / headers [C] (`configuration/Environment.java`; the current environment is `AppEnvironment.PRODUCTION`)
 
-These are production values. They are public, hard-coded in the APK.
+These are production values. They are public, hard-coded in the APK. Keys the library does not send are shortened to their first and last characters, so secret scanners stop flagging them; read the full values from `configuration/Environment.java` after decompiling.
 
 | Purpose | Getter | Production value | Header |
 |---|---|---|---|
 | AppSync GraphQL | `getGraphqlApiKey` | `da2-dm2g4rqvjbaoxcpo4eccs3k5he` | `x-api-key` |
-| Legacy/"old" shadow API (`apiBaseURL`) | `getApiToken` | `XnP3Loj57xaNSYPesi2zN8Pi0fT594xo2pMGuzKg` | `x-api-key`. Used only by `NetworkInstance.getInstance*`; the shadow PATCH/GET in ServiceHelper sends **no** api key. |
-| OTA firmware (`otaUpdateBaseURL`) | `getOtaXApiToken` | `aQH0ycLt399OVD3t6Zjfj5g85gvo3bk8qEN6yRu4` | `x-api-key` |
-| Pro force-update / app version | `getProForceUpdateApiToken` | `aQH0ycLt399OVD3t6Zjfj5g85gvo3bk8qEN6yRu4` | `X-API-Key` |
-| REHP / RCB (`prod.iotapi-rinnai.us/v1/`) | `getRehpApiToken` / `getRcbApiToken` | `aQH0ycLt399OVD3t6Zjfj5g85gvo3bk8qEN6yRu4` | `X-API-Key` |
-| Pro2 (`api.rinnai.us/prod/`) | `getPro2ApiToken` | `XnP3Loj57xaNSYPesi2zN8Pi0fT594xo2pMGuzKg` | `x-api-key` |
-| RJHP (Rinnai Japan cloud) | `getRjhpApiToken` | `4SiSrM3WINgWkbmJTb9ZvDdkoD9wM64GbcKPNec0` | `X-API-Key` |
+| Legacy/"old" shadow API (`apiBaseURL`) | `getApiToken` | `XnP3…zKg` | `x-api-key`. Used only by `NetworkInstance.getInstance*`; the shadow PATCH/GET in ServiceHelper sends **no** api key. |
+| OTA firmware (`otaUpdateBaseURL`) | `getOtaXApiToken` | `aQH0…Ru4` | `x-api-key` |
+| Pro force-update / app version | `getProForceUpdateApiToken` | `aQH0…Ru4` | `X-API-Key` |
+| REHP / RCB (`prod.iotapi-rinnai.us/v1/`) | `getRehpApiToken` / `getRcbApiToken` | `aQH0…Ru4` | `X-API-Key` |
+| Pro2 (`api.rinnai.us/prod/`) | `getPro2ApiToken` | `XnP3…zKg` | `x-api-key` |
+| RJHP (Rinnai Japan cloud) | `getRjhpApiToken` | `4SiS…Ec0` | `X-API-Key` |
 
 - **[C]** `Environment.getAccesskey()` / `getSecKey()` return **AES-encrypted AWS IAM access-key/secret pairs**, decrypted at runtime by `Constants.decryptAES`. They SigV4-sign the device-lookup API, read S3 (`content.rinnai.us` carousel and troubleshooting files) and send SES e-mail. **Values deliberately not reproduced here.** They are long-lived cloud credentials, and a client library must not use them. The library does not need them (see §2.3).
 - The dev/staging AppSync keys and URLs exist too (dev `kekkmswjfjajzkqlrrqlsuvw3a…`, staging `4hkpex6czfgmtfgqqc456o5wdm…`). They are listed in §2.6 for completeness only.
@@ -120,7 +120,7 @@ These are production values. They are public, hard-coded in the APK.
 ### 2.4 OTA firmware (RWM200) [C] (`ServiceHelper.updateOtaFirmware`)
 
 `POST https://prod.iotapi-rinnai.us/v1/device/{device_id}/firmware`
-- Headers: `x-api-key: aQH0ycLt399OVD3t6Zjfj5g85gvo3bk8qEN6yRu4`, `Authorization: Bearer <ID token>`.
+- Headers: `x-api-key: aQH0…Ru4`, `Authorization: Bearer <ID token>`.
 - Body: `{}` (empty JSON).
 - Response: HTTP 200 with JSON `{"message": "..."}`. If the message contains "Module already has latest firmware", nothing happens. Otherwise the app starts polling `GET /shadow/serial/{serial}` until `ota_upgrade` becomes false, then shows "Firmware has been updated successfully." (`OverviewFragment.updateDeviceFirmware`, `MainActivity.checkFirmwareUpdateStatus`, `FirmwareUpdateManager`).
 - The OTA button is only offered for `module_model == RWM200` with `ota_upgrade == true`.
