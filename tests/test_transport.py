@@ -67,36 +67,46 @@ async def test_every_request_names_the_library(
 
 
 @pytest.mark.parametrize(
-    ("status", "error"),
+    ("status", "authorized", "error"),
     [
-        (400, aiorinnai.RinnaiApiError),
-        (401, aiorinnai.RinnaiAuthenticationError),
-        (403, aiorinnai.RinnaiAuthenticationError),
-        (404, aiorinnai.RinnaiApiError),
-        (429, aiorinnai.RinnaiRateLimitError),
-        (500, aiorinnai.RinnaiConnectionError),
-        (503, aiorinnai.RinnaiConnectionError),
+        (400, True, aiorinnai.RinnaiApiError),
+        (401, True, aiorinnai.RinnaiAuthenticationError),
+        (403, True, aiorinnai.RinnaiAuthenticationError),
+        (401, False, aiorinnai.RinnaiApiError),
+        (403, False, aiorinnai.RinnaiApiError),
+        (404, True, aiorinnai.RinnaiApiError),
+        (429, False, aiorinnai.RinnaiRateLimitError),
+        (500, False, aiorinnai.RinnaiConnectionError),
+        (503, True, aiorinnai.RinnaiConnectionError),
     ],
 )
-def test_error_for_status(status: int, error: type[aiorinnai.RinnaiError]) -> None:
-    assert type(error_for_status(status, "GET example.com")) is error
+def test_error_for_status(
+    *, status: int, authorized: bool, error: type[aiorinnai.RinnaiError]
+) -> None:
+    assert (
+        type(error_for_status(status, "GET example.com", authorized=authorized))
+        is error
+    )
 
 
-@given(st.integers(min_value=400, max_value=599))
-def test_every_error_status_maps_to_one_category(status: int) -> None:
-    """Invariant: 5xx and 429 mean retry later, 401/403 mean sign in again, and
-    every other 4xx is an API error."""
-    error = error_for_status(status, "GET example.com")
+@given(status=st.integers(min_value=400, max_value=599), authorized=st.booleans())
+def test_every_error_status_maps_to_one_category(
+    *, status: int, authorized: bool
+) -> None:
+    """Invariant: 5xx and 429 mean retry later; 401/403 mean sign in again only
+    when the Account's token was sent; every other 4xx is an API error."""
+    error = error_for_status(status, "GET example.com", authorized=authorized)
     if status >= 500 or status == 429:
         assert isinstance(error, aiorinnai.RinnaiConnectionError)
-    elif status in {401, 403}:
+    elif status in {401, 403} and authorized:
         assert isinstance(error, aiorinnai.RinnaiAuthenticationError)
     else:
         assert type(error) is aiorinnai.RinnaiApiError
 
 
 def test_status_error_names_what_failed_and_no_more() -> None:
-    assert str(error_for_status(500, "PATCH prod.iotapi-rinnai.us")) == (
+    error = error_for_status(500, "PATCH prod.iotapi-rinnai.us", authorized=True)
+    assert str(error) == (
         "Rinnai cloud returned HTTP 500 for PATCH prod.iotapi-rinnai.us"
     )
 
@@ -105,7 +115,7 @@ def test_status_error_names_what_failed_and_no_more() -> None:
     ("status", "error"),
     [
         (400, aiorinnai.RinnaiApiError),
-        (401, aiorinnai.RinnaiAuthenticationError),
+        (401, aiorinnai.RinnaiApiError),
         (503, aiorinnai.RinnaiConnectionError),
     ],
 )
@@ -323,8 +333,11 @@ async def test_graphql_errors_raise_an_api_error_with_the_clouds_message(
         {"errors": "boom"},
         {"errors": [{"errorType": "Unknown"}], "data": {}},
         {"errors": ["boom"]},
+        {"errors": {}, "data": {}},
+        {"errors": "", "data": {}},
+        {"errors": False, "data": {}},
     ],
-    ids=["not-a-list", "no-message", "not-objects"],
+    ids=["not-a-list", "no-message", "not-objects", "empty-object", "empty", "false"],
 )
 async def test_malformed_graphql_errors_still_raise(
     mock: aioresponses, transport: Transport, payload: dict[str, object]
@@ -349,10 +362,25 @@ async def test_graphql_without_data_is_an_api_error(
         await transport.graphql(DOCUMENT, {})
 
 
-async def test_graphql_with_an_empty_errors_list_returns_the_data(
+async def test_a_rejected_api_key_is_not_an_authentication_error(
     mock: aioresponses, transport: Transport
 ) -> None:
-    mock.post(APPSYNC_URL, payload={"errors": [], "data": {"x": 1}})
+    """Signing in again cannot fix a 401 to a request that sent no token."""
+    mock.post(APPSYNC_URL, status=401)
+
+    with pytest.raises(aiorinnai.RinnaiApiError):
+        await transport.graphql(DOCUMENT, {})
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [{"errors": [], "data": {"x": 1}}, {"errors": None, "data": {"x": 1}}],
+    ids=["empty-list", "null"],
+)
+async def test_graphql_with_no_errors_returns_the_data(
+    mock: aioresponses, transport: Transport, payload: dict[str, object]
+) -> None:
+    mock.post(APPSYNC_URL, payload=payload)
 
     assert await transport.graphql(DOCUMENT, {}) == {"x": 1}
 

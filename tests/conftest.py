@@ -41,14 +41,14 @@ def mock(monkeypatch: pytest.MonkeyPatch) -> Iterator[aioresponses]:
         yield mocked
 
 
+_RealClientSession = aiohttp.ClientSession
+
+
 @pytest.fixture
 async def session() -> AsyncIterator[aiohttp.ClientSession]:
     """A session the test supplies, as Home Assistant would."""
-    async with aiohttp.ClientSession() as client_session:
+    async with _RealClientSession() as client_session:
         yield client_session
-
-
-_RealClientSession = aiohttp.ClientSession
 
 
 class SessionSpy:

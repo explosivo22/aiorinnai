@@ -42,7 +42,7 @@ These standards apply to all code in this repository. Read them before you write
 | Constant | `UPPER_SNAKE_CASE`, module-level, annotated `Final` | `DEFAULT_TIMEOUT: Final = 10.0` |
 | Internal | single leading underscore | `_request`, `_refresh_lock` |
 
-1. Names that are not part of the public API MUST start with an underscore, even in a module that defines `__all__`. [PEP 8: public and internal interfaces](https://peps.python.org/pep-0008/#public-and-internal-interfaces)
+1. Names that are not part of the public API MUST start with an underscore, even in a module that defines `__all__`. The exception is a name that other modules of the package import from an internal module, such as `Transport` from `transport.py`: the module is internal already (§5.1.3), and an underscore would mark the name as private to its own module. [PEP 8: public and internal interfaces](https://peps.python.org/pep-0008/#public-and-internal-interfaces)
 2. Do not shadow builtins (`id`, `type`, `input`, `format`) ([A001](https://docs.astral.sh/ruff/rules/builtin-variable-shadowing/)). Use `device_id`, `unit`, and so on.
 
 ### 3.3 Domain vocabulary *(project convention)*
@@ -201,7 +201,7 @@ The exact names are defined in `errors.py`. The four categories and their meanin
        async with self._session.request(method, url, json=body, headers=headers,
                                         timeout=self._timeout) as resp:
            if resp.status >= 400:
-               raise error_for_status(resp.status, what)
+               raise error_for_status(resp.status, target, authorized=authorized)
            raw = await resp.read()
    except TimeoutError as err:
        raise RinnaiConnectionError("Timed out talking to the Rinnai cloud") from err
@@ -214,7 +214,7 @@ The exact names are defined in `errors.py`. The four categories and their meanin
 3. Map aiohttp's exceptions by their documented hierarchy. [aiohttp: hierarchy of exceptions](https://docs.aiohttp.org/en/stable/client_reference.html#hierarchy-of-exceptions)
    - `TimeoutError`: aiohttp's `ServerTimeoutError`, `ConnectionTimeoutError` and `SocketTimeoutError` all subclass it, and `asyncio.TimeoutError` has been an alias of it since 3.11. It maps to the connection error. [asyncio.TimeoutError](https://docs.python.org/3/library/asyncio-exceptions.html#asyncio.TimeoutError)
    - `ClientConnectionError` maps to the connection error.
-   - An HTTP status of 401 or 403 maps to the authentication error; a 401 to a request that carries a token comes after one token refresh and retry. 5xx and 429 map to the connection error (429 to its rate-limit subclass), and any other status of 400 or above to the API error. *(project convention)*
+   - An HTTP status of 401 or 403 to a request that carries the Account's token maps to the authentication error, and a 401 does so only after one token refresh and retry. To a request without that token (AppSync takes only the app's API key), signing in again cannot help, so it maps to the API error. 5xx and 429 map to the connection error (429 to its rate-limit subclass), and any other status of 400 or above to the API error. *(project convention)*
    - A body that is not valid JSON, or not the JSON shape expected, maps to the API error. Parse the bytes with `json.loads` rather than `resp.json()`, which rejects valid JSON sent with another content type (Cognito sends `application/x-amz-json-1.1`).
 4. Use `raise` with no argument to re-raise unchanged. Use `err.add_note(...)` to add context to an exception you re-raise, rather than wrapping it a second time. [tutorial: enriching exceptions with notes](https://docs.python.org/3/tutorial/errors.html#enriching-exceptions-with-notes)
 
@@ -267,7 +267,7 @@ The exact names are defined in `errors.py`. The four categories and their meanin
 2. Cleanup in `finally` must itself be quick and must not await anything that can hang without a timeout.
 
 ### 8.4 aiohttp session
-1. Take the session as the first constructor argument: `RinnaiClient(session: aiohttp.ClientSession | None = None, ...)`. Home Assistant always passes one. Without one, the client creates its own on first use and closes it in `close()`, so a quick script can use `async with RinnaiClient() as client:` (spec 0001). The library MUST NOT close or reconfigure a session it was given. HA's Platinum `inject-websession` rule requires the library to "accept an HTTP session from the outside", and aiohttp's own guidance is "Don't create a session per request". [HA: inject-websession](https://contributors.home-assistant.io/core/quality-scale/inject-websession/), [aiohttp: make a request](https://docs.aiohttp.org/en/stable/client_quickstart.html#make-a-request)
+1. Take the session as a keyword-only constructor argument: `RinnaiClient(*, session: aiohttp.ClientSession | None = None, ...)`. Home Assistant always passes one. Without one, the client creates its own on first use and closes it in `close()`, so a quick script can use `async with RinnaiClient() as client:` (spec 0001). The library MUST NOT close or reconfigure a session it was given. HA's Platinum `inject-websession` rule requires the library to "accept an HTTP session from the outside", and aiohttp's own guidance is "Don't create a session per request". [HA: inject-websession](https://contributors.home-assistant.io/core/quality-scale/inject-websession/), [aiohttp: make a request](https://docs.aiohttp.org/en/stable/client_quickstart.html#make-a-request)
 2. Read the response inside the `async with session.request(...) as resp:` block, so the connection is released.
 3. Check `resp.status` and raise the library error for 400 and above; do not call `resp.raise_for_status()`. The `ClientResponseError` it raises keeps the request headers, Authorization included, in its `request_info` and `repr`, so chaining it would carry the token into tracebacks (§10.1). [aiohttp: ClientResponse](https://docs.aiohttp.org/en/stable/client_reference.html#aiohttp.ClientResponse.raise_for_status)
 4. AppSync returns HTTP 200 with an `errors` array for GraphQL failures. Every GraphQL response MUST go through the one `errors` check in the request path before it is parsed. *(project convention; 0.5.1 checked `errors` in one query but not in another)*
@@ -325,7 +325,7 @@ The exact names are defined in `errors.py`. The four categories and their meanin
 2. Request and response bodies are logged only after they pass through a single redaction helper that has its own tests. Personal data (email, serial number, location) is redacted too.
 3. Attributes holding secrets are private (`_tokens`) and excluded from any generated `__repr__` (`field(repr=False)`). `RinnaiClient.__repr__` shows no secrets.
 4. Request nothing the library doesn't use. For example, do not select third-party token fields in GraphQL queries. *(0.5.1 fetched SmartThings tokens it never used)*
-5. Hard-coded values that are not secret but look like secrets (Cognito client IDs, pool IDs) live in `const.py` with a comment saying they are public app identifiers. Use a line-level `# noqa: S105` that gives the reason; never disable `S` globally. [S105](https://docs.astral.sh/ruff/rules/hardcoded-password-string/)
+5. Hard-coded values that are not secret but look like secrets (Cognito client IDs, pool IDs) live in `const.py` with a comment saying they are public app identifiers. If a Bandit `S` rule reports one, suppress it with a line-level `# noqa: S105` that gives the reason; never disable `S` globally. S105 only matches names such as `password`, `secret` or `token`, so most identifiers need no noqa, and `RUF100` rejects one that suppresses nothing. [S105](https://docs.astral.sh/ruff/rules/hardcoded-password-string/)
 6. Use `secrets` / `os.urandom` for any random value used in authentication (for example the SRP ephemeral), never `random`. [secrets](https://docs.python.org/3/library/secrets.html)
 
 ---

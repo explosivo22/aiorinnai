@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 async def test_a_supplied_session_survives_the_client(
     session: aiohttp.ClientSession, session_spy: SessionSpy
 ) -> None:
-    async with aiorinnai.RinnaiClient(session) as client:
+    async with aiorinnai.RinnaiClient(session=session) as client:
         await client.close()
 
     assert not session.closed
@@ -40,19 +40,17 @@ async def test_the_context_manager_returns_the_client() -> None:
         assert entered is client
 
 
-@pytest.mark.parametrize(
-    "options",
-    [
-        {"request_timeout": 0},
-        {"request_timeout": -1.0},
-        {"connection_retries": -1},
-    ],
-)
-def test_bad_options_are_refused(options: dict[str, float]) -> None:
+@pytest.mark.parametrize("request_timeout", [0, -1.0])
+def test_a_timeout_that_is_not_positive_is_refused(request_timeout: float) -> None:
     with pytest.raises(aiorinnai.RinnaiValidationError):
-        aiorinnai.RinnaiClient(**options)  # type: ignore[arg-type]  # values typed loosely to share one table
+        aiorinnai.RinnaiClient(request_timeout=request_timeout)
 
 
-def test_options_are_keyword_only() -> None:
+def test_a_negative_retry_count_is_refused() -> None:
+    with pytest.raises(aiorinnai.RinnaiValidationError):
+        aiorinnai.RinnaiClient(connection_retries=-1)
+
+
+def test_every_option_is_keyword_only(session: aiohttp.ClientSession) -> None:
     with pytest.raises(TypeError):
-        aiorinnai.RinnaiClient(None, 10.0)  # type: ignore[call-arg]  # proving the call is refused
+        aiorinnai.RinnaiClient(session)  # type: ignore[call-arg]  # proving the call is refused

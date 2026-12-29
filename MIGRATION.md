@@ -16,7 +16,7 @@ The 0.5.1 `API` and its handlers still work and still raise the 0.5.1 errors. Ea
 
 | 0.5.1 | 0.6.0 |
 |---|---|
-| `API(session=None, timeout=30.0, retry_count=3, retry_delay=1.0, retry_multiplier=2.0, executor_timeout=30.0)` | `RinnaiClient(session, *, request_timeout=10.0, connection_retries=1)` |
+| `API(session=None, timeout=30.0, retry_count=3, retry_delay=1.0, retry_multiplier=2.0, executor_timeout=30.0)` | `RinnaiClient(*, session=None, request_timeout=10.0, connection_retries=1)`; every argument is keyword-only |
 | `executor_timeout` | gone: nothing runs in an executor |
 | `timeout` applied only to a session the library created | `request_timeout` applies to every request, on Home Assistant's session too |
 | `retry_count=3` attempts in all, with backoff (`retry_delay`, `retry_multiplier`), for connection errors | `connection_retries=1` immediate retry, for timeouts and connection errors only; HTTP errors are never retried |
@@ -24,7 +24,9 @@ The 0.5.1 `API` and its handlers still work and still raise the 0.5.1 errors. Ea
 
 ### Errors
 
-Import every error from `aiorinnai`, never from a submodule (the integration imports `Unauthenticated` from `aiorinnai.api` today). Every new error derives from `RinnaiError`, and so do the 0.5.1 errors while they remain.
+Import every error from `aiorinnai`, never from a submodule. Every new error derives from `RinnaiError`, and so do the 0.5.1 errors while they remain.
+
+**Breaking now:** `aiorinnai.errors` holds only the new errors, and `aiorinnai.const` only the app's endpoints. The integration's `from aiorinnai.errors import RequestError, UnknownError, …` in `__init__.py`, `config_flow.py` and `device.py` fails. Import the same names from `aiorinnai` instead; every 0.5.1 error is still exported there. `from aiorinnai.api import Unauthenticated` still works but should move too.
 
 | 0.5.1 | 0.6.0 | Raise in Home Assistant |
 |---|---|---|
@@ -33,12 +35,13 @@ Import every error from `aiorinnai`, never from a submodule (the integration imp
 | `UserNotFound` | `RinnaiAccountNotFoundError` | `ConfigEntryAuthFailed`; in the config flow, show "no such account" |
 | `UserNotConfirmed` | `RinnaiAccountNotConfirmedError` | `ConfigEntryAuthFailed`; in the config flow, ask the user to confirm their email |
 | `PasswordChangeRequired` | `RinnaiPasswordResetRequiredError` | `ConfigEntryAuthFailed`; in the config flow, ask the user to reset their password |
-| any other `CloudError` | `RinnaiAuthenticationError` (base of the four above) | `ConfigEntryAuthFailed` |
+| `UnknownError` (a Cognito code the library does not know) | `RinnaiApiError` | `UpdateFailed`; in the config flow, show "unknown error" |
 | `RequestError` (network, timeout, 5xx) | `RinnaiConnectionError` | `UpdateFailed` in the coordinator, `ConfigEntryNotReady` in setup, `HomeAssistantError` in a service |
 | none (throttling surfaced as `UnknownError` or `RequestError`) | `RinnaiRateLimitError` (a `RinnaiConnectionError`) | as `RinnaiConnectionError` |
 | `RequestError` (other 4xx), `{}` or `None` for a bad response, GraphQL `errors` sometimes ignored | `RinnaiApiError` | `UpdateFailed`, or `HomeAssistantError` in a service |
 | `None` or an empty result for an unknown Water Heater or Account | `RinnaiNotFoundError` (a `RinnaiApiError`) | `UpdateFailed`; in the config flow, abort |
 | `ValueError` for a bad argument | `RinnaiValidationError` (still a `ValueError`) | `ServiceValidationError` |
-| `UserExists`, `UnknownError`, `AWS_EXCEPTIONS` | removed with the slices that replace their raisers | |
+| `CloudError` (base of the Cognito errors) | `RinnaiAuthenticationError` covers the sign-in failures; there is no single replacement | |
+| `UserExists`, `AWS_EXCEPTIONS` | removed with the slices that replace their raisers (sign-up arrives with the account flows) | |
 
 Catch the most specific class first. `RinnaiRateLimitError` is a `RinnaiConnectionError` and `RinnaiNotFoundError` is a `RinnaiApiError`.

@@ -160,7 +160,7 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 94. As an integration developer, I want other 4xx responses and malformed bodies to raise an API error, so that I can tell bugs from outages. ✅ slice 2 (tested at the transport; public-API tests follow with the first request method)
 95. As an integration developer, I want no raw aiohttp, asyncio, JSON or parsing exception to ever reach me, so that I only catch the library's errors. ✅ slice 2 (for the HTTP request path; Cognito and model parsing follow in slices 3 and 4)
 96. As an integration developer, I want the library never to close a session I supplied, so that Home Assistant's shared session survives. ✅ slice 2
-97. As a script author, I want the client to work as an async context manager with its own session when I supply none, so that quick scripts stay short. ✅ slice 2
+97. As a script author, I want the client to work as an async context manager with its own session when I supply none, so that quick scripts stay short. ✅ slice 2 (creating and closing its own session is tested at the transport; public-API tests follow with the first request method)
 98. As an integration developer, I want an honest library user agent, so that Rinnai can see the traffic is from aiorinnai. ✅ slice 2
 99. As a user who pastes logs into public issues, I want no password, token, secret hash or Authorization header in any log line, repr or error message, so that my **Account** stays safe.
 100. As an integration developer, I want to know the cloud may show the old value for a few minutes after a command, so that I can show the new state optimistically. The library itself caches nothing.
@@ -261,6 +261,10 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
      - `transport.py` is the one request path. The auth slice plugs into it through its `TokenSource` protocol (`id_token`, `refresh_id_token`). `RinnaiClient` exists with its session, timeout and retry options, and has no request methods yet.
      - Retries happen at once, with no backoff. Only timeouts and `ClientConnectionError` are retried. Any other aiohttp failure, such as a truncated body, is a connection error and is not retried. HTTP 429 raises `RinnaiRateLimitError`.
      - The status is read from `resp.status`, never through `raise_for_status()`, whose error keeps the Authorization header in its `repr` (CODING_STANDARDS.md §8.4.3).
+     - A 401 or 403 means "sign in again" only for a request that sent the Account's token. Without one, as on AppSync, it is a `RinnaiApiError`, because reauth cannot fix it.
+     - The user agent reads `aiorinnai.__version__` at request time, so it never drifts from the release.
+     - Moving the 0.5.1 errors breaks `from aiorinnai.errors import RequestError` and similar imports, which the integration uses. MIGRATION.md and the changelog say so. The names are still exported from `aiorinnai`.
+     - **Open for slice 3:** the transport raises on any 4xx without reading the body. Cognito reports every failure as HTTP 400 with its code in `__type`, so the auth slice must extend this path, for example with a hook that maps an error body, rather than add a second one.
      - aioresponses 0.7.9, the latest release, cannot build responses on aiohttp 3.14. The `mock` fixture in `tests/conftest.py` works around it.
      - **Open for slice 6:** retrying a timeout can repeat a mutation the cloud already applied. That is harmless for shadow commands, which set state, but `CreateDeviceSchedule` could create a duplicate **Recirculation Schedule**. Decide there whether creates skip the retry.
   3. auth

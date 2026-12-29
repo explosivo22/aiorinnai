@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - **Breaking:** Python 3.12 or later is required.
+- **Breaking:** the 0.5.1 errors are no longer in `aiorinnai.errors`, and its constants are no longer in `aiorinnai.const`. Import the errors from `aiorinnai`, which still exports all of them.
 - The package is built with hatchling. The source distribution now includes the tests.
 - `RinnaiError` is now the base of the new error tree. The 0.5.1 errors still derive from it, so `except RinnaiError` catches both.
 

@@ -27,8 +27,8 @@ class RinnaiClient:
 
     def __init__(
         self,
-        session: aiohttp.ClientSession | None = None,
         *,
+        session: aiohttp.ClientSession | None = None,
         request_timeout: float = DEFAULT_REQUEST_TIMEOUT,
         connection_retries: int = DEFAULT_CONNECTION_RETRIES,
     ) -> None:

@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Final, Literal, Protocol
 from urllib.parse import urlsplit
 
 import aiohttp
 
-from aiorinnai.const import GRAPHQL_API_KEY, GRAPHQL_URL, USER_AGENT
+# The package itself, for __version__ at request time: aiorinnai/__init__.py
+# imports this module before it sets __version__, so it cannot be read here.
+import aiorinnai
+from aiorinnai.const import GRAPHQL_API_KEY, GRAPHQL_URL
 from aiorinnai.errors import (
     RinnaiApiError,
     RinnaiAuthenticationError,
@@ -22,30 +25,36 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
 type JSONObject = dict[str, Any]
+type HttpMethod = Literal["GET", "POST", "PATCH"]
 
 _LOGGER = logging.getLogger(__name__)
 
 # Failures where retrying may help (TimeoutError covers aiohttp's timeouts).
-_RETRYABLE = (TimeoutError, aiohttp.ClientConnectionError)
+_RETRYABLE: Final = (TimeoutError, aiohttp.ClientConnectionError)
 
-_UNAUTHORIZED = 401
-_TOO_MANY_REQUESTS = 429
-_SERVER_ERROR = 500
+_CLIENT_ERROR: Final = 400
+_UNAUTHORIZED: Final = 401
+_FORBIDDEN: Final = 403
+_TOO_MANY_REQUESTS: Final = 429
+_SERVER_ERROR: Final = 500
 
 
-def error_for_status(status: int, what: str) -> RinnaiError:
+def error_for_status(status: int, target: str, *, authorized: bool) -> RinnaiError:
     """Return the library error for an HTTP error status (400 and above).
 
     Args:
         status: The HTTP status the Rinnai cloud returned.
-        what: The method and host that failed, for the message.
+        target: The method and host that failed, for the message.
+        authorized: Whether the request carried the Account's token. A 401 or
+            403 means "sign in again" only then; otherwise signing in cannot
+            fix it, so it is an API error.
     """
-    message = f"Rinnai cloud returned HTTP {status} for {what}"
+    message = f"Rinnai cloud returned HTTP {status} for {target}"
     if status >= _SERVER_ERROR:
         return RinnaiConnectionError(message)
     if status == _TOO_MANY_REQUESTS:
         return RinnaiRateLimitError(message)
-    if status in {_UNAUTHORIZED, 403}:
+    if authorized and status in {_UNAUTHORIZED, _FORBIDDEN}:
         return RinnaiAuthenticationError(message)
     return RinnaiApiError(message)
 
@@ -71,10 +80,15 @@ class _UnauthorizedError(Exception):
     """A 401 to an authorized request: refresh and retry. Never leaves this module."""
 
 
-def _describe(errors: object) -> str:
+def _target(method: HttpMethod, url: str) -> str:
+    """Name a request in messages and logs by method and host, never by path."""
+    return f"{method} {urlsplit(url).hostname}"
+
+
+def _graphql_messages(errors: object) -> str:
     """Join the messages of a GraphQL ``errors`` value, whatever its shape."""
     if not isinstance(errors, list):
-        return str(errors)
+        return repr(errors)
     return "; ".join(
         str(error.get("message", error)) if isinstance(error, dict) else str(error)
         for error in errors
@@ -103,7 +117,7 @@ class Transport:
 
     async def request(
         self,
-        method: str,
+        method: HttpMethod,
         url: str,
         *,
         headers: Mapping[str, str] | None = None,
@@ -125,72 +139,47 @@ class Transport:
             tokens: Where to get the ID token, for a request that needs one.
 
         Raises:
-            RinnaiAuthenticationError: The Rinnai cloud answered 401 (again,
-                with ``tokens``) or 403; or the token refresh failed.
+            RinnaiAuthenticationError: With ``tokens``: the Rinnai cloud
+                answered 401 again after the refresh, or 403; or the refresh
+                failed.
             RinnaiConnectionError: The request timed out, the connection
                 failed, or the Rinnai cloud answered 5xx or 429.
             RinnaiApiError: The Rinnai cloud answered any other 4xx.
         """
-        what = f"{method} {urlsplit(url).hostname}"
-        all_headers = {"User-Agent": USER_AGENT, **(headers or {})}
+        target = _target(method, url)
+        base_headers = {"User-Agent": f"aiorinnai/{aiorinnai.__version__}"}
+        base_headers.update(headers or {})
         if tokens is None:
-            return await self._with_retries(method, url, all_headers, body, what)
+            return await self._with_retries(method, url, base_headers, body, target)
+
+        def with_bearer(token: str) -> dict[str, str]:
+            return {**base_headers, "Authorization": f"Bearer {token}"}
+
         try:
             return await self._with_retries(
                 method,
                 url,
-                {**all_headers, "Authorization": f"Bearer {await tokens.id_token()}"},
+                with_bearer(await tokens.id_token()),
                 body,
-                what,
+                target,
+                authorized=True,
                 signal_unauthorized=True,
             )
         except _UnauthorizedError:
             # The app's AuthInterceptor refreshes once on 401 and retries.
-            _LOGGER.debug("%s answered HTTP 401; refreshing and retrying once", what)
-        token = await tokens.refresh_id_token()
+            _LOGGER.debug("%s answered HTTP 401; refreshing and retrying once", target)
         return await self._with_retries(
-            method, url, {**all_headers, "Authorization": f"Bearer {token}"}, body, what
+            method,
+            url,
+            with_bearer(await tokens.refresh_id_token()),
+            body,
+            target,
+            authorized=True,
         )
-
-    async def _with_retries(
-        self,
-        method: str,
-        url: str,
-        headers: Mapping[str, str],
-        body: JSONObject | None,
-        what: str,
-        *,
-        signal_unauthorized: bool = False,
-    ) -> bytes:
-        """Send the request, retrying only timeouts and connection failures."""
-        failures = 0
-        while True:
-            try:
-                return await self._send(
-                    method,
-                    url,
-                    headers,
-                    body,
-                    what,
-                    signal_unauthorized=signal_unauthorized,
-                )
-            except _RETRYABLE as err:
-                failures += 1
-                if failures > self._connection_retries:
-                    raise RinnaiConnectionError(
-                        f"Cannot reach the Rinnai cloud for {what}: "
-                        f"{type(err).__name__}"
-                    ) from err
-                _LOGGER.debug("Retrying %s after %s", what, type(err).__name__)
-            except aiohttp.ClientError as err:
-                raise RinnaiConnectionError(
-                    f"Lost the connection to the Rinnai cloud for {what}: "
-                    f"{type(err).__name__}"
-                ) from err
 
     async def request_json(
         self,
-        method: str,
+        method: HttpMethod,
         url: str,
         *,
         headers: Mapping[str, str] | None = None,
@@ -200,22 +189,21 @@ class Transport:
         """Send one request and return the JSON object it answers with.
 
         Raises:
-            RinnaiAuthenticationError: The Rinnai cloud answered 401 or 403.
+            RinnaiAuthenticationError: As for `request`.
             RinnaiConnectionError: As for `request`.
-            RinnaiApiError: The Rinnai cloud answered another 4xx, or its body
-                is not a JSON object.
+            RinnaiApiError: As for `request`, or the body is not a JSON object.
         """
         raw = await self.request(method, url, headers=headers, body=body, tokens=tokens)
-        what = f"{method} {urlsplit(url).hostname}"
         try:
             parsed: object = json.loads(raw)
         except ValueError as err:  # JSONDecodeError and UnicodeDecodeError
             raise RinnaiApiError(
-                f"Rinnai cloud sent a body that is not JSON for {what}"
+                f"Rinnai cloud sent a body that is not JSON for {_target(method, url)}"
             ) from err
         if not isinstance(parsed, dict):
             raise RinnaiApiError(
-                f"Rinnai cloud sent JSON that is not an object for {what}"
+                "Rinnai cloud sent JSON that is not an object for "
+                f"{_target(method, url)}"
             )
         return parsed
 
@@ -225,7 +213,9 @@ class Transport:
         """Run a GraphQL operation on AppSync and return its ``data``.
 
         AppSync reports failures as HTTP 200 with an ``errors`` array, so every
-        response is checked for it before its data is used (§8.4.4).
+        response is checked for it before its data is used (§8.4.4). AppSync
+        takes only the app's API key, so no HTTP status here means "sign in
+        again".
 
         Args:
             document: The operation, as the app sends it.
@@ -233,8 +223,8 @@ class Transport:
 
         Raises:
             RinnaiConnectionError: As for `request`.
-            RinnaiApiError: The response carries GraphQL errors, has no data
-                object, or is not a JSON object.
+            RinnaiApiError: AppSync answered a 4xx, the response carries
+                GraphQL errors or no data object, or it is not a JSON object.
         """
         payload = await self.request_json(
             "POST",
@@ -243,9 +233,9 @@ class Transport:
             body={"query": document, "variables": dict(variables)},
         )
         errors: object = payload.get("errors")
-        if errors:
+        if errors is not None and errors != []:
             raise RinnaiApiError(
-                f"Rinnai cloud returned GraphQL errors: {_describe(errors)}"
+                f"Rinnai cloud returned GraphQL errors: {_graphql_messages(errors)}"
             )
         data: object = payload.get("data")
         if not isinstance(data, dict):
@@ -258,14 +248,53 @@ class Transport:
             await self._session.close()
             self._session = None
 
-    async def _send(
+    async def _with_retries(
         self,
-        method: str,
+        method: HttpMethod,
         url: str,
         headers: Mapping[str, str],
         body: JSONObject | None,
-        what: str,
+        target: str,
         *,
+        authorized: bool = False,
+        signal_unauthorized: bool = False,
+    ) -> bytes:
+        """Send the request, retrying only timeouts and connection failures."""
+        failures = 0
+        while True:
+            try:
+                return await self._send(
+                    method,
+                    url,
+                    headers,
+                    body,
+                    target,
+                    authorized=authorized,
+                    signal_unauthorized=signal_unauthorized,
+                )
+            except _RETRYABLE as err:
+                failures += 1
+                if failures > self._connection_retries:
+                    raise RinnaiConnectionError(
+                        f"Cannot reach the Rinnai cloud for {target}: "
+                        f"{type(err).__name__}"
+                    ) from err
+                _LOGGER.debug("Retrying %s after %s", target, type(err).__name__)
+            except aiohttp.ClientError as err:
+                raise RinnaiConnectionError(
+                    f"Lost the connection to the Rinnai cloud for {target}: "
+                    f"{type(err).__name__}"
+                ) from err
+
+    async def _send(
+        self,
+        method: HttpMethod,
+        url: str,
+        headers: Mapping[str, str],
+        body: JSONObject | None,
+        target: str,
+        *,
+        authorized: bool,
         signal_unauthorized: bool,
     ) -> bytes:
         """Send the request once and return the body of a successful response."""
@@ -274,12 +303,12 @@ class Transport:
         async with self._session.request(
             method, url, headers=headers, json=body, timeout=self._timeout
         ) as resp:
-            _LOGGER.debug("%s answered HTTP %s", what, resp.status)
+            _LOGGER.debug("%s answered HTTP %s", target, resp.status)
             # Read the status rather than calling raise_for_status(): the
             # ClientResponseError it raises holds the request headers, so
             # chaining it would carry the Authorization header (§10.1).
             if signal_unauthorized and resp.status == _UNAUTHORIZED:
                 raise _UnauthorizedError
-            if resp.status >= 400:  # noqa: PLR2004 - the HTTP error range
-                raise error_for_status(resp.status, what)
+            if resp.status >= _CLIENT_ERROR:
+                raise error_for_status(resp.status, target, authorized=authorized)
             return await resp.read()
