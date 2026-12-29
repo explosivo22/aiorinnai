@@ -18,12 +18,12 @@ Thank you for your interest in contributing to aiorinnai! This document provides
    .venv\Scripts\activate  # Windows
    ```
 
-3. **Check the interpreter and install development dependencies** (pip >= 25.1)
+3. **Install development dependencies and check the environment** (pip >= 25.1)
    ```bash
+   pip install --group dev -e .   # venv without pip: uv pip install --python .venv/bin/python --group dev -e .
    scripts/doctor
-   pip install --group dev -e .
    ```
-   `scripts/doctor` fails with a reason if the Python is below the project floor or cannot run asyncio.
+   `scripts/doctor` fails with a reason if the Python is below the project floor, cannot run asyncio, or lacks the dev tools that pre-commit and CI call.
 
 4. **Install pre-commit hooks**
    ```bash

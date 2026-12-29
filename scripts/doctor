@@ -5,7 +5,8 @@
 #   PYTHON defaults to `python` on PATH (the activated virtualenv).
 #
 # Fails, with a message saying why, when the interpreter cannot start, is
-# older than requires-python in pyproject.toml, or cannot run asyncio.
+# older than requires-python in pyproject.toml, cannot run asyncio, or lacks
+# the dev tools that pre-commit and CI call.
 set -u
 
 python=${1:-python}
@@ -36,5 +37,14 @@ async def main() -> None:
 
 asyncio.run(main())
 ' 2>&1) || fail "$info cannot run asyncio: $asyncio_error"
+
+# The tools that pre-commit and CI call, installed beside the interpreter.
+scripts=$("$python" -c 'import sysconfig; print(sysconfig.get_path("scripts"))')
+missing=""
+for tool in ruff mypy pytest pre-commit actionlint shellcheck; do
+    [ -x "$scripts/$tool" ] || missing="$missing $tool"
+done
+[ -z "$missing" ] ||
+    fail "missing dev tools in $scripts:$missing. Install them with: $python -m pip install --group dev -e . (pip >= 25.1), or, in a venv without pip: uv pip install --python $python --group dev -e ."
 
 echo "doctor: ok: $info (floor $floor)"

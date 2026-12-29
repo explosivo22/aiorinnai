@@ -85,3 +85,20 @@ def test_fails_when_asyncio_cannot_run(tmp_path: Path) -> None:
     assert result.returncode == 1
     assert "cannot run asyncio" in result.stderr
     assert "event loop unavailable" in result.stderr
+
+
+def test_fails_when_the_dev_tools_are_not_installed(tmp_path: Path) -> None:
+    venv = tmp_path / "venv"
+    subprocess.run(  # noqa: S603 - builds an empty venv with the test's own Python
+        [sys.executable, "-m", "venv", "--without-pip", str(venv)],
+        check=True,
+        timeout=60,
+    )
+    bare = venv / "bin" / "python"
+
+    result = run_doctor(str(bare))
+
+    assert result.returncode == 1
+    assert "missing dev tools" in result.stderr
+    assert "ruff" in result.stderr
+    assert "--group dev" in result.stderr

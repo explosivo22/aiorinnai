@@ -31,13 +31,13 @@ jobs:
       with:
         python-version: ${{ matrix.python-version }}
 
-    - name: Check the interpreter
-      run: scripts/doctor
-
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
         pip install --group dev -e .
+
+    - name: Check the development environment
+      run: scripts/doctor
 
     - name: Check formatting
       run: ruff format --check .
