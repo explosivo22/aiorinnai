@@ -29,7 +29,7 @@ Python library for communicating with the [Rinnai Control-R Water Heaters and co
 
 ## Installation
 
-Requires Python 3.11 or higher.
+Requires Python 3.12 or higher.
 
 ```bash
 pip install aiorinnai
@@ -444,11 +444,11 @@ cd aiorinnai
 python -m venv .venv
 source .venv/bin/activate
 
-# Install development dependencies
-pip install -e ".[dev]"
+# Check the interpreter, then install development dependencies (pip >= 25.1)
+scripts/doctor
+pip install --group dev -e .
 
-# Install pre-commit hooks
-pip install pre-commit
+# Install pre-commit hooks (they run the project's own ruff and mypy)
 pre-commit install
 ```
 
@@ -459,7 +459,7 @@ pre-commit install
 pytest
 
 # Run with coverage
-pytest --cov=aiorinnai --cov-report=term-missing
+pytest --cov --cov-report=term-missing
 ```
 
 ### Code Quality
@@ -472,7 +472,7 @@ ruff format .
 ruff check .
 
 # Type checking
-mypy aiorinnai
+mypy
 ```
 
 ## Contributing

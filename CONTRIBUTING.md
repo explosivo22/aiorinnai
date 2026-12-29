@@ -18,16 +18,18 @@ Thank you for your interest in contributing to aiorinnai! This document provides
    .venv\Scripts\activate  # Windows
    ```
 
-3. **Install development dependencies**
+3. **Check the interpreter and install development dependencies** (pip >= 25.1)
    ```bash
-   pip install -e ".[dev]"
+   scripts/doctor
+   pip install --group dev -e .
    ```
+   `scripts/doctor` fails with a reason if the Python is below the project floor or cannot run asyncio.
 
 4. **Install pre-commit hooks**
    ```bash
-   pip install pre-commit
    pre-commit install
    ```
+   The hooks run the project's own ruff and mypy from the virtualenv, so activate it before committing.
 
 ## Development Workflow
 
@@ -38,10 +40,10 @@ Thank you for your interest in contributing to aiorinnai! This document provides
 pytest
 
 # Run with coverage
-pytest --cov=aiorinnai --cov-report=term-missing
+pytest --cov --cov-report=term-missing
 
 # Run specific test file
-pytest tests/test_base.py -v
+pytest tests/test_doctor.py -v
 ```
 
 ### Code Quality
@@ -57,7 +59,7 @@ ruff check .
 ruff check --fix .
 
 # Type checking
-mypy aiorinnai
+mypy
 ```
 
 ### Pre-commit Hooks
@@ -112,7 +114,12 @@ test(user): add tests for get_info method
 3. Add or update tests as needed
 4. Ensure all tests pass and code quality checks succeed
 5. Update documentation if necessary
-6. Submit a pull request with a clear description of changes
+6. If library users can see the change, add a line under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) (see CODING_STANDARDS.md §15.3)
+7. Submit a pull request with a clear description of changes
+
+### Releasing
+
+The maintainer bumps `__version__` in `aiorinnai/__init__.py`. In the same PR, rename `## [Unreleased]` in CHANGELOG.md to `## [X.Y.Z] - YYYY-MM-DD`, add a fresh `## [Unreleased]` above it, and update the compare links at the bottom. Once merged to `main`, the release workflow tags the version, publishes to PyPI and uses that section as the GitHub release notes. If the section is missing, the workflow fails before tagging. Check with `scripts/release-notes X.Y.Z`.
 
 ## Code Style
 

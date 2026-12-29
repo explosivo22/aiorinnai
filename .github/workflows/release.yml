@@ -1,6 +1,7 @@
 # Release workflow
 # Triggers on push to main (after PR merge)
-# Auto-creates releases when version changes in __init__.py
+# Auto-creates releases when version changes in __init__.py; the release
+# notes are that version's section of CHANGELOG.md
 
 name: Release
 
@@ -53,27 +54,13 @@ jobs:
           echo "Tag ${{ steps.get_version.outputs.version }} does not exist, will create release"
         fi
 
-    - name: Generate changelog
-      if: steps.check_tag.outputs.exists == 'false'
-      id: changelog
-      uses: orhun/git-cliff-action@v4
-      with:
-        config: .github/cliff.toml
-        args: --verbose --unreleased --strip header
-      env:
-        OUTPUT: CHANGELOG.md
-        GITHUB_REPO: ${{ github.repository }}
-
-    - name: Debug changelog output
+    # Before tagging: a version without a CHANGELOG.md section fails here,
+    # so nothing is tagged or published without its release notes.
+    - name: Extract release notes from CHANGELOG.md
       if: steps.check_tag.outputs.exists == 'false'
       run: |
-        echo "Changelog file: ${{ steps.changelog.outputs.changelog }}"
-        echo "Changelog content length: ${#CONTENT}"
-        echo "--- Changelog content ---"
-        echo "${{ steps.changelog.outputs.content }}"
-        echo "--- End changelog ---"
-      env:
-        CONTENT: ${{ steps.changelog.outputs.content }}
+        scripts/release-notes "${{ steps.get_version.outputs.version }}" > release-notes.md
+        cat release-notes.md
 
     - name: Create and push tag
       if: steps.check_tag.outputs.exists == 'false'
@@ -89,7 +76,7 @@ jobs:
       with:
         tag_name: ${{ steps.get_version.outputs.tag }}
         name: ${{ steps.get_version.outputs.tag }}
-        body: ${{ steps.changelog.outputs.content }}
+        body_path: release-notes.md
         generate_release_notes: false
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

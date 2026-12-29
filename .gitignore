@@ -9,3 +9,9 @@ pyenv/
 .venv/
 *~
 *.swp
+.vs/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml

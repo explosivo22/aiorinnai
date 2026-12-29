@@ -486,6 +486,7 @@ runtime-evaluated-base-classes = ["mashumaro.DataClassDictMixin"]
 
 [tool.ruff.format]
 docstring-code-format = true         # format code examples inside docstrings
+exclude = ["*.md"]                   # Markdown examples are laid out by hand (Good/Bad pairs side by side)
 
 [tool.mypy]
 strict = true                        # see the list of included flags in the mypy docs
@@ -526,6 +527,8 @@ Sources:
 - mypy: [`--strict` flag list](https://mypy.readthedocs.io/en/stable/command_line.html#cmdoption-mypy-strict), [`--warn-unreachable`](https://mypy.readthedocs.io/en/stable/command_line.html#cmdoption-mypy-warn-unreachable), [optional error codes](https://mypy.readthedocs.io/en/stable/error_code_list2.html)
 - [pytest configuration](https://docs.pytest.org/en/stable/reference/customize.html)
 
+During the rebuild (spec 0001), `pyproject.toml` may also carry `LEGACY` lists that exempt old 0.5.1 files from these gates. They only shrink: each slice removes the files it replaces.
+
 Rules for using the tools:
 1. CI MUST run `ruff format --check`, `ruff check`, `mypy` and `pytest` on every supported Python version. All four must pass before merge.
 2. Every `# noqa` MUST name its codes and say why (`# noqa: S105 - public Cognito client id`). Ruff's `PGH004` flags blanket `noqa`, and `RUF100` flags stale ones. [PGH004](https://docs.astral.sh/ruff/rules/blanket-noqa/), [RUF100](https://docs.astral.sh/ruff/rules/unused-noqa/)
@@ -552,6 +555,9 @@ Rules for using the tools:
 
 1. Commits: [.github/instructions/commits.instructions.md](.github/instructions/commits.instructions.md) ([Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/)). A breaking public-API change uses `!` or a `BREAKING CHANGE:` footer.
 2. Versioning: SimVer `0.MAJOR.UPDATE` per CLAUDE.md and [simversion.github.io](https://simversion.github.io/). Recommend the bump in the PR; do not make it.
-3. Changelog: keep `CHANGELOG.md` in [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) form. Maintain an `Unreleased` section at the top, grouped under Added / Changed / Deprecated / Removed / Fixed / Security. Every PR that changes behaviour adds a line. State in the file that the project follows SimVer.
+3. Changelog: keep `CHANGELOG.md` in [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) form, written by hand for library users. The changelog itself says "Don't let your friends dump git logs into changelogs": commit messages are written for maintainers and include CI and tooling noise. State in the file that the project follows SimVer.
+   - Maintain an `Unreleased` section at the top, grouped under Added / Changed / Deprecated / Removed / Fixed / Security. Every PR that changes behaviour a library user can see adds a line; mark breaking changes **Breaking:**. Tooling, CI and test-only changes get no line.
+   - The PR that bumps `__version__` renames `Unreleased` to `## [X.Y.Z] - YYYY-MM-DD`, opens a new empty `Unreleased` above it, and updates the compare links at the bottom.
+   - The release workflow uses that section, via `scripts/release-notes X.Y.Z`, as the GitHub release notes. It fails before tagging if the section is missing or empty. *(project convention)*
 4. A PR that changes a public signature, error type or model field MUST update the docstrings, the README examples and the changelog in the same PR.
 5. After a correction or an avoidable tool failure, append an entry to `.github/mistakes.md` (see CLAUDE.md).

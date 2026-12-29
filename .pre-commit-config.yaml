@@ -1,4 +1,16 @@
+# ruff and mypy run from the project's own environment (`repo: local`), so the
+# hooks and CI share one version and one configuration from pyproject.toml
+# (CODING_STANDARDS.md §13.4). Activate .venv before committing.
 repos:
+  - repo: local   # first, so a broken interpreter shows up before any other hook
+    hooks:
+      - id: doctor
+        name: doctor (development Python)
+        entry: scripts/doctor
+        language: system
+        pass_filenames: false
+        always_run: true
+
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
     hooks:
@@ -10,19 +22,24 @@ repos:
       - id: check-merge-conflict
       - id: debug-statements
 
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.8.0
+  - repo: local
     hooks:
-      - id: ruff
-        args: [--fix]
+      - id: ruff-check
+        name: ruff check
+        entry: ruff check --fix --force-exclude
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
       - id: ruff-format
-
-  - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v1.13.0
-    hooks:
+        name: ruff format
+        entry: ruff format --force-exclude
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
       - id: mypy
-        additional_dependencies:
-          - aiohttp>=3.9.0
-          - attrs>=23.0.0
-          - types-boto3
-        args: [--ignore-missing-imports]
+        name: mypy
+        entry: mypy
+        language: system
+        types_or: [python, pyi]
+        pass_filenames: false   # check the whole project as configured in pyproject.toml
+        require_serial: true

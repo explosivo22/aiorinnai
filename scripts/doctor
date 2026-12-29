@@ -1,0 +1,40 @@
+#!/bin/sh
+# Check the development Python before any hook or test runs.
+#
+# Usage: scripts/doctor [PYTHON]
+#   PYTHON defaults to `python` on PATH (the activated virtualenv).
+#
+# Fails, with a message saying why, when the interpreter cannot start, is
+# older than requires-python in pyproject.toml, or cannot run asyncio.
+set -u
+
+python=${1:-python}
+pyproject="$(dirname "$0")/../pyproject.toml"
+
+fail() {
+    echo "doctor: $*" >&2
+    exit 1
+}
+
+floor=$(sed -n 's/^requires-python *= *">= *\([0-9][0-9.]*\)".*/\1/p' "$pyproject")
+[ -n "$floor" ] || fail "no requires-python = \">=X.Y\" line in $pyproject"
+
+info=$("$python" -c 'import sys; print("Python %d.%d.%d at %s" % (*sys.version_info[:3], sys.executable))' 2>&1) ||
+    fail "cannot run $python: $info"
+
+"$python" -c '
+import sys
+floor = tuple(int(part) for part in sys.argv[1].split("."))
+sys.exit(0 if sys.version_info[: len(floor)] >= floor else 1)
+' "$floor" || fail "$info is below the project floor $floor (requires-python in pyproject.toml)"
+
+asyncio_error=$("$python" -c '
+import asyncio
+
+async def main() -> None:
+    await asyncio.sleep(0)
+
+asyncio.run(main())
+' 2>&1) || fail "$info cannot run asyncio: $asyncio_error"
+
+echo "doctor: ok: $info (floor $floor)"

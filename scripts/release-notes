@@ -1,0 +1,39 @@
+#!/bin/sh
+# Print the CHANGELOG.md section for one release, for use as its release notes.
+#
+# Usage: scripts/release-notes VERSION [CHANGELOG]
+#   CHANGELOG defaults to CHANGELOG.md at the repo root.
+#
+# Prints the body under `## [VERSION]` (heading excluded, up to the next `## `
+# heading or the link references). Fails if that section is missing or empty,
+# so a release cannot go out without its changelog entry.
+set -u
+
+[ $# -ge 1 ] || {
+    echo "usage: scripts/release-notes VERSION [CHANGELOG]" >&2
+    exit 2
+}
+version=$1
+changelog=${2:-"$(dirname "$0")/../CHANGELOG.md"}
+
+notes=$(awk -v heading="## [$version]" '
+    index($0, heading) == 1 && (length($0) == length(heading) || substr($0, length(heading) + 1, 1) == " ") {
+        found = 1
+        next
+    }
+    found && (/^## / || /^\[[^]]*\]: /) { exit }
+    found { print }
+' "$changelog") || {
+    echo "release-notes: cannot read $changelog" >&2
+    exit 1
+}
+
+# $(...) already dropped trailing blank lines; drop leading ones too.
+notes=$(printf '%s\n' "$notes" | sed '/./,$!d')
+
+[ -n "$notes" ] || {
+    echo "release-notes: no entries under '## [$version]' in $changelog" >&2
+    exit 1
+}
+
+printf '%s\n' "$notes"

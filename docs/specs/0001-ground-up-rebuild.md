@@ -175,8 +175,8 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 106. As the library maintainer, I want a smoke script that reads credentials from environment variables and exercises sign-in, reads and a harmless command against my real **Account**, so that I can confirm the new app client, the new host and on/off before release.
 107. As the library maintainer, I want only boto3-free, pycognito-free runtime dependencies, so that installs are small and Home Assistant's dependency rules are met.
 108. As a contributor or coding agent, I want CLAUDE.md, the README and the coding standards to describe the rewritten library, so that guidance matches the code.
-109. As the library maintainer, I want IDE state, the setup.py shim, the duplicate pytest config and stray build output removed, so that the repo holds only what it needs.
-110. As the library maintainer, I want CI to type-check strictly, lint, test on Python 3.12–3.14 at 100 % line and branch coverage, and confirm the built wheel contains the typing marker, so that quality can't regress.
+109. As the library maintainer, I want IDE state, the setup.py shim, the duplicate pytest config and stray build output removed, so that the repo holds only what it needs. **Done in slice 1.**
+110. As the library maintainer, I want CI to type-check strictly, lint, test on Python 3.12–3.14 at 100 % line and branch coverage, and confirm the built wheel contains the typing marker, so that quality can't regress. **Done in slice 1**, except for the 0.5.1 files in the `LEGACY` lists, which are exempt until replaced.
 111. As the library maintainer, I want every internal module tested directly as well as through the public API, so that a failing test names the module that broke.
 112. As the library maintainer, I want opt-in live tests against my real **Account**, so that the whole library is proven against the real cloud, not only against fixtures.
 113. As the library maintainer, I want a test that fails when a GraphQL document drifts from the app's, so that the library can't silently fall behind the APK again.
@@ -252,6 +252,8 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
      - runs CI on every push, not only on pull requests into `main`, on Python 3.12–3.14, and adds a job that builds the sdist and wheel and checks the wheel contains the typing marker;
      - makes pre-commit run the project's own ruff and mypy as local hooks, dropping the separately pinned tool versions and the `attrs` / `types-boto3` / `--ignore-missing-imports` mypy hook;
      - adds a `scripts/doctor` check that the development Python can run asyncio and matches the project's Python floor, so a broken interpreter shows up before any hook or test runs.
+
+     *Landed.* The old 0.5.1 files fail the strict gates, so `pyproject.toml` lists them in `LEGACY` blocks: ruff `extend-exclude`, a mypy `ignore_errors` override and coverage `omit`. Their runtime dependencies (pycognito, boto3, botocore, attrs) stay for now. **Every later slice deletes the old files it replaces, removes them from each `LEGACY` list and drops dependencies nothing uses any more, in the same commit.**
   2. errors and transport
   3. auth
   4. reads and models
