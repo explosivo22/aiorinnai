@@ -52,7 +52,7 @@ jobs:
       if: matrix.python-version == '3.12'
       run: |
         actionlint
-        shellcheck scripts/doctor scripts/release-notes
+        shellcheck scripts/check-commit-msg scripts/doctor scripts/release-notes
 
     - name: Run tests with coverage
       run: pytest --cov --cov-report=xml --cov-report=term-missing

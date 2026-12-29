@@ -24,7 +24,7 @@ class _MockedResponse(aiohttp.ClientResponse):
 
     aiohttp 3.14 made ``stream_writer`` a required argument and reads it when
     there is no request writer; aioresponses 0.7.9 (the latest) does not pass
-    it. Drop this once aioresponses passes it itself.
+    it. tests/test_conftest.py fails once aioresponses passes it itself.
     """
 
     @override

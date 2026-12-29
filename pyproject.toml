@@ -59,7 +59,7 @@ Issues = "https://github.com/explosivo22/aiorinnai/issues"
 path = "aiorinnai/__init__.py"
 
 [tool.hatch.build.targets.sdist]
-include = ["/aiorinnai", "/tests", "/scripts/doctor", "/scripts/release-notes", "/CHANGELOG.md", "/LICENSE", "/README.md"]   # tests run both scripts
+include = ["/aiorinnai", "/tests", "/scripts/check-commit-msg", "/scripts/doctor", "/scripts/release-notes", "/CHANGELOG.md", "/LICENSE", "/README.md"]   # tests run these scripts
 
 [tool.hatch.build.targets.wheel]
 packages = ["aiorinnai"]

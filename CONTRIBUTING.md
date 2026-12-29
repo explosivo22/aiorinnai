@@ -29,7 +29,7 @@ Thank you for your interest in contributing to aiorinnai! This document provides
    ```bash
    pre-commit install
    ```
-   The hooks run the project's own ruff and mypy from the virtualenv, so activate it before committing.
+   The hooks run the project's own ruff and mypy from the virtualenv, so activate it before committing. It also installs a commit-msg hook that checks the message against the commit conventions; in an older clone, run `pre-commit install` again to get it.
 
 ## Development Workflow
 

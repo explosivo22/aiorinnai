@@ -1,6 +1,11 @@
 # ruff and mypy run from the project's own environment (`repo: local`), so the
 # hooks and CI share one version and one configuration from pyproject.toml
 # (CODING_STANDARDS.md §13.4). Activate .venv before committing.
+#
+# `pre-commit install` installs both hook types below; hooks run at the
+# pre-commit stage unless they name another.
+default_install_hook_types: [pre-commit, commit-msg]
+default_stages: [pre-commit]
 repos:
   - repo: local   # first, so a broken interpreter shows up before any other hook
     hooks:
@@ -55,3 +60,8 @@ repos:
         entry: shellcheck
         language: system
         types: [shell]
+      - id: check-commit-msg
+        name: commit message (Conventional Commits)
+        entry: scripts/check-commit-msg
+        language: system
+        stages: [commit-msg]

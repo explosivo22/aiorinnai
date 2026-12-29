@@ -13,6 +13,7 @@ These standards apply to all code in this repository. Read them before you write
 3. Commits follow [.github/instructions/commits.instructions.md](.github/instructions/commits.instructions.md), which is not repeated here. Versioning follows §15.2.
 4. Domain names come from [GLOSSARY.md](GLOSSARY.md) (see §3.3).
 5. When a tool and this file disagree, fix whichever one is wrong in the same PR. Never leave a known conflict in place.
+6. An Implementation Decision in an active spec under `docs/specs/` overrides this file. When they disagree, change this file to match the spec in the same commit, and quote the spec line in the commit body.
 
 ---
 
