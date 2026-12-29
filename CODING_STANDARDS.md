@@ -371,7 +371,7 @@ async def set_temperature(self, water_heater: WaterHeater, *, temperature: int) 
    - validation failures, asserting that no request was sent.
 8. The suite MUST also include tests for:
    - an injected session is never closed;
-   - concurrent calls trigger exactly one token refresh;
+   - concurrent calls trigger exactly one token refresh (rule 14);
    - a 401 is followed by one refresh and one retry, then the authentication error;
    - `on_tokens_updated` is called after login and refresh;
    - no secret appears in captured logs (`caplog`) or in `repr()`;
@@ -396,6 +396,7 @@ async def set_temperature(self, water_heater: WaterHeater, *, temperature: int) 
     - **Live.** Tests marked `live` exercise the real cloud with a real Account. They are skipped unless the `RINNAI_EMAIL` and `RINNAI_PASSWORD` environment variables are set, never run in CI, and never send a command that changes a Water Heater except one the test reverts. [pytest: skipping tests](https://docs.pytest.org/en/stable/how-to/skipping.html), [pytest: marking tests](https://docs.pytest.org/en/stable/how-to/mark.html)
 12. Pure functions that encode or convert values SHOULD get property-based tests with Hypothesis, alongside the example tests. This covers the Recirculation Schedule encoding round-trip, Celsius conversion, the allowed-value tables and the error mapping. Each property test states the invariant it checks. [Hypothesis docs](https://hypothesis.readthedocs.io/en/latest/)
 13. Every GraphQL document the library sends MUST have a test that compares it with the app's document in the APK reference, so that drift from the app fails the suite. *(project convention)*
+14. A test of a lock, single-flight path or ordering guarantee MUST overlap its tasks: fake the response with `slow` from `tests/responses.py`, because a plain aioresponses response finishes each task before the next one starts. In review, remove the guard the test names (the recheck inside the lock, the lock itself) and run the test: it MUST go red. A concurrency test that passes with its guard removed checks nothing. *(project convention)*
 
 ---
 

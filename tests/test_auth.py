@@ -11,7 +11,6 @@ import logging
 from typing import TYPE_CHECKING
 
 import pytest
-from aioresponses import CallbackResult
 from hypothesis import given
 from hypothesis import strategies as st
 from yarl import URL
@@ -19,6 +18,7 @@ from yarl import URL
 import aiorinnai
 from aiorinnai.auth import Auth, _cognito_error, _jwt_claims, parse_tokens
 from aiorinnai.transport import Transport
+from tests.responses import slow
 from tests.tokens import (
     ACCOUNT_ID,
     CURRENT_CLIENT_ID,
@@ -360,11 +360,7 @@ async def test_restored_tokens_are_not_reported(
 async def test_concurrent_requests_share_one_refresh(
     mock: aioresponses, session: aiohttp.ClientSession
 ) -> None:
-    async def slow_cognito(_url: URL, **_kwargs: object) -> CallbackResult:
-        await asyncio.sleep(0.01)  # every task reaches the lock meanwhile
-        return CallbackResult(payload=refreshed())
-
-    mock.post(COGNITO, callback=slow_cognito, repeat=True)
+    mock.post(COGNITO, callback=slow(refreshed()), repeat=True)
     reported: list[Tokens] = []
     auth, _ = make_auth(session, saved_tokens(expires_in=0), reported)
 

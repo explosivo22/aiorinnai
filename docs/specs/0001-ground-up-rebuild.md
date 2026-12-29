@@ -245,8 +245,8 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 - **Local client** is built from a host. It uses the TCP console protocol on port 9798, moved from the integration and cleaned up. It parses responses into the shared models and raises the shared errors. It needs no auth.
 - **Dependencies at runtime:** aiohttp and mashumaro only.
 - **Docs that change with the code:** the migration guide for the integration maintainer, updated in every slice; the README; the agent guidance, updated in the same commit as the rewrite; and the APK findings, committed as reference.
-- **Delivery:** vertical slices on `rebuild`, test-first, one Conventional Commit each, in this order:
-  1. repo cleanup and tooling. This slice:
+- **Delivery:** vertical slices on `rebuild`, test-first, one Conventional Commit each, in this order. Each slice names its user stories; stories 99, 105, 111 and 113 apply to every slice that touches them.
+  1. repo cleanup and tooling (stories 109, 110). This slice:
      - removes IDE state, the setup.py shim, `pytest.ini` and stray build output;
      - moves the build to hatchling and pyproject only, with the ruff, mypy, pytest and coverage settings from CODING_STANDARDS.md §13, including the banned-API table;
      - runs CI on every push, not only on pull requests into `main`, on Python 3.12–3.14, and adds a job that builds the sdist and wheel and checks the wheel contains the typing marker;
@@ -254,7 +254,7 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
      - adds a `scripts/doctor` check that the development Python can run asyncio and matches the project's Python floor, so a broken interpreter shows up before any hook or test runs.
 
      *Landed.* The old 0.5.1 files fail the strict gates, so `pyproject.toml` lists them in `LEGACY` blocks: ruff `extend-exclude`, a mypy `ignore_errors` override and coverage `omit`. Their runtime dependencies (pycognito, boto3, botocore, attrs) stay for now. **Every later slice deletes the old files it replaces, removes them from each `LEGACY` list and drops dependencies nothing uses any more, in the same commit.**
-  2. errors and transport
+  2. errors and transport (stories 48, 91–98)
 
      *Landed.*
      - The error tree is in `errors.py` and is exported. The 0.5.1 errors moved to `legacy_errors.py` and now derive from the new `RinnaiError`. The 0.5.1 constants moved to `legacy_const.py`, which frees `const.py` for the app's values.
@@ -267,7 +267,7 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
      - **Open for slice 3:** the transport raises on any 4xx without reading the body. Cognito reports every failure as HTTP 400 with its code in `__type`, so the auth slice must extend this path, for example with a hook that maps an error body, rather than add a second one.
      - aioresponses 0.7.9, the latest release, cannot build responses on aiohttp 3.14. The `mock` fixture in `tests/conftest.py` works around it.
      - **Open for slice 6:** retrying a timeout can repeat a mutation the cloud already applied. That is harmless for shadow commands, which set state, but `CreateDeviceSchedule` could create a duplicate **Recirculation Schedule**. Decide there whether creates skip the retry.
-  3. auth
+  3. auth (stories 1–19, 99)
 
      *Landed.*
      - `srp.py` holds the SRP maths and the secret hash, with no I/O. Its known answers were computed once with pycognito's independent implementation and are literals in the tests. One deliberate difference from pycognito: `SALT` is padded as a number, as Amplify (JS and Android) pads it, so a salt with leading zero bytes signs as the app's does. Challenge values must be plain hex, and nothing from them reaches an error or its chain. Amplify's `u == 0` abort is left out: it needs a SHA-256 of 0. `auth.py` holds `Tokens`, the Cognito error mapping, JWT claims, and `Auth`, the transport's `TokenSource`.
@@ -283,14 +283,32 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
      - `api.py`, the 0.5.1 login, stays: `device.py` and `user.py` still send their requests through it. It goes with them in slices 4 and 5, and pycognito, boto3, botocore and attrs go with it.
      - `random_bytes`, the SRP random source for tests, is a public constructor option, as the Testing Decisions ask.
   4. reads and models
+
+     Stories: 27–47, plus the public-API tests that slices 2 and 3 left for the first request method (6, 8, 9, 12, 17, 91–95, 97).
   5. temperature, Recirculation, Vacation Mode, on/off, Maintenance Retrieval and timezone commands
+
+     Stories: 49–58, 67–71, 100, and 107 once `api.py` goes.
   6. Recirculation Schedules
+
+     Stories: 59–66, and 29 for schedule pages.
   7. Alerts
+
+     Stories: 72–77.
   8. Firmware Update
+
+     Stories: 78–81.
   9. Water Heater, Account and Dealer management
+
+     Stories: 82–85.
   10. account flows
+
+     Stories: 20–26.
   11. local client
+
+     Stories: 86–90.
   12. docs, smoke script and agent guidance
+
+     Stories: 101–104, 106, 108, 112.
 
 ## Testing Decisions
 
