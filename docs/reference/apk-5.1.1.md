@@ -41,7 +41,7 @@ passwordPolicyMinLength 8
 UserAgent (config):     "aws-amplify-cli/2.0"
 ```
 
-- **[C]** The app client has a **client secret**. Every Cognito call (InitiateAuth / RespondToAuthChallenge / refresh) therefore needs `SECRET_HASH = Base64(HMAC_SHA256(key=client_secret, msg=username + client_id))`. pycognito supports this through `client_secret=`.
+- **[C]** The app client has a **client secret**. Every Cognito call (InitiateAuth / RespondToAuthChallenge / refresh) therefore needs `SECRET_HASH = Base64(HMAC_SHA256(key=client_secret, msg=username + client_id))`; see §1.5 for which username each call uses.
 - **[C]** **Difference from the current library.** `aiorinnai/const.py` uses `CLIENT_ID = "5ghq3i6k4p9s7dfu34ckmec91"`, which does not appear anywhere in this APK. It is the app client of the older React Native app (the library also sends `x-amz-user-agent: aws-amplify/3.4.3 react-native`). It may still work, but the current official app uses `42iagb39nn9vukjmphb9tda8g8` plus the secret.
 
 ### 1.2 Login flow [C] (`com.rinnai.central.helper.ServiceHelper.authLogin`, lines ~1135-1475)
@@ -77,6 +77,32 @@ These are production values. They are public, hard-coded in the APK. Keys the li
 - The dev/staging AppSync keys and URLs exist too (dev `kekkmswjfjajzkqlrrqlsuvw3a…`, staging `4hkpex6czfgmtfgqqc456o5wdm…`). They are listed in §2.6 for completeness only.
 
 ---
+
+### 1.5 SRP maths and challenge fields [C] (`com.amazonaws.mobileconnectors.cognitoidentityprovider.CognitoUser` and its inner `AuthenticationHelper`, `util.Hkdf`, `util.CognitoSecretHash`)
+
+Amplify Android 1.x signs in through `AWSMobileClient`, which runs the AWS Android SDK's `CognitoUser` (reached through `continuations.AuthenticationContinuation`). The names are not obfuscated. This is the reference for `aiorinnai/srp.py`; a third-party library such as pycognito checks the maths, not parity with the app.
+
+**Padding.** Every number is hashed as Java `BigInteger.toByteArray()`: minimal big-endian two's complement, so a positive number gains a `00` byte when its top bit is set (`_pad_hex` in `srp.py`). Hex from the challenge is parsed with `new BigInteger(hex, 16)` first, so leading zeros in `SALT` or `SRP_B` do not count.
+
+| Value | App code |
+|---|---|
+| N, g | RFC 5054 3072-bit group (`HEX_N`), g = 2 |
+| k | `H(pad(N) ‖ pad(g))` |
+| a | `new BigInteger(1024, SecureRandom) mod N`, redrawn while `g^a mod N == 0` |
+| SRP_A | `A.toString(16)`: lowercase, **unpadded** |
+| u | `H(pad(A) ‖ pad(B))`; aborts if u == 0 ("Hash of A and B cannot be zero") |
+| B check | aborts if `B mod N == 0` ("SRP error, B cannot be zero") |
+| x | `H(pad(salt) ‖ H(poolName ‖ USER_ID_FOR_SRP ‖ ":" ‖ password))`, UTF-8; poolName is the part of the pool id after `_` (`OcwpRQbMM`) |
+| S | `(B − k·g^x)^(a + u·x) mod N` |
+| key | HKDF-SHA256, salt = `pad(u)`, ikm = `pad(S)`, info = `"Caldera Derived Key"`, 16 bytes (one block: `HMAC(prk, info ‖ 0x01)`) |
+| TIMESTAMP | `SimpleDateFormat("EEE MMM d HH:mm:ss z yyyy", Locale.US)` in UTC: day not padded, zone printed `UTC` |
+| signature | `Base64(HMAC_SHA256(key, poolName ‖ USER_ID_FOR_SRP ‖ base64decode(SECRET_BLOCK) ‖ TIMESTAMP))` |
+
+**InitiateAuth** (`initiateUserSrpAuthRequest`): `AuthFlow USER_SRP_AUTH`, `AuthParameters` `USERNAME` = the email as typed, `SRP_A`, `SECRET_HASH` over the email, and `DEVICE_KEY` (the key remembered from Cognito device tracking; unset until a device is confirmed, and the library sends none).
+
+**RespondToAuthChallenge** (`userSrpAuthRequest`): `ChallengeName` and `Session` from the challenge; `ChallengeResponses` `USERNAME` = the challenge's `USERNAME` (not the email), `PASSWORD_CLAIM_SECRET_BLOCK` (echoed), `PASSWORD_CLAIM_SIGNATURE`, `TIMESTAMP`, `SECRET_HASH` recomputed over the challenge's `USERNAME`, and `DEVICE_KEY` as above. The challenge's `USERNAME` is also the username every later refresh's `SECRET_HASH` uses (`updateInternalUsername`).
+
+**SECRET_HASH** (`CognitoSecretHash.getSecretHash`): `Base64(HMAC_SHA256(key=client_secret, msg=username ‖ client_id))`, UTF-8; null when the client has no secret.
 
 ## 2. Endpoints
 
@@ -637,7 +663,7 @@ The server-side table is also available through the `ListErrorCodess` GraphQL qu
 
 ## 9. Implications for aiorinnai (summary)
 
-1. **Auth:** keep SRP through pycognito. Consider moving to app client `42iagb39nn9vukjmphb9tda8g8` with `client_secret` (SECRET_HASH), or keep `5ghq3i6k4p9s7dfu34ckmec91` (legacy RN client, not in this APK). Use the **ID token** as `Authorization: Bearer` for shadow REST calls. Refresh it about 5 min before `exp`.
+1. **Auth:** SRP in-house and async (ADR 0001), matching §1.5 exactly, with app client `42iagb39nn9vukjmphb9tda8g8` and its `client_secret` (SECRET_HASH); tokens from the legacy RN client `5ghq3i6k4p9s7dfu34ckmec91` keep refreshing through it (ADR 0002). Use the **ID token** as `Authorization: Bearer` for shadow REST calls. Refresh it about 5 min before `exp`.
 2. **GraphQL:** API-key auth only (`x-api-key`). Update `GetDevice` to the new selection set. Use `DeviceByUser(user_uuid)` for the device list; `GetUserByEmail` no longer nests devices. Add `ErrorByDate` (error history), `ListErrorCodess`, and the schedule CRUD mutations.
 3. **Commands:** `PATCH https://prod.iotapi-rinnai.us/old/thing/{thing_name}/shadow`. Use the bodies in §4, especially `recirculation_duration` (not `set_…`), which also sets `set_recirculation_enabled:false`. Recirculation durations should be validated against the module-specific lists, and temperature against shadow min/max (°F, 98–140 defaults; steps in §4).
 4. **Connectivity/firmware:** `GET https://prod.iotapi-rinnai.us/old/shadow/serial/{device.id}` returns `connected`, `thingName`, `module_model`, `module_firmware_version` and `ota_upgrade`. OTA trigger: `POST https://prod.iotapi-rinnai.us/v1/device/{id}/firmware` with the OTA x-api-key.

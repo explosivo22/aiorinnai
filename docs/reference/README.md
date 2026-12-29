@@ -17,6 +17,7 @@ The official Android app, Rinnai Central (`com.rinnai.central`), is the source o
 
    This takes about 20 s, using JADX bundled with REA and Java 11+. It decompiles only the packages that matter:
    - `com.rinnai.*`: the app code. The Control-R heaters are `features.medusa`, and auth and HTTP are in `helper.ServiceHelper` and `helper.TokenManager`.
+   - `com.amazonaws.mobileconnectors.cognitoidentityprovider.CognitoUser*`, `util.Hkdf`, `util.CognitoSecretHash`: the AWS Android SDK code that runs the SRP sign-in (apk-5.1.1.md §1.5). Not obfuscated.
    - `n9.*`: the GraphQL operations (Apollo).
    - `p9.*`: the GraphQL input types and enums.
    - `q7.*`: the Apollo runtime.

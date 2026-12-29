@@ -162,8 +162,8 @@ def test_a_salt_with_a_high_first_digit_is_padded_as_aws_pads_it() -> None:
     assert signature == SIGNATURE_F0
 
 
-def test_the_salt_is_padded_as_a_number_as_amplify_pads_it() -> None:
-    """Amplify reads SALT as an integer, so leading zero bytes do not count."""
+def test_the_salt_is_padded_as_a_number_as_the_app_pads_it() -> None:
+    """The app reads SALT as an integer, so leading zero bytes do not count."""
 
     def sign(salt_hex: str) -> str:
         return session().signature(

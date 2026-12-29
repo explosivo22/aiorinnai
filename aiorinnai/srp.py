@@ -1,8 +1,8 @@
 """The SRP maths of Cognito's ``USER_SRP_AUTH`` flow (ADR 0001).
 
-This is the variant AWS's own clients implement (Amplify, the Cognito
-Identity JS ``AuthenticationHelper``): SHA-256, the 3072-bit group of RFC 5054,
-an HKDF keyed by ``u`` and the "Caldera Derived Key" info string. Nothing here
+It matches the app's AWS Android SDK ``CognitoUser.AuthenticationHelper``,
+recorded in docs/reference/apk-5.1.1.md §1.5: SHA-256, the 3072-bit group of
+RFC 5054, an HKDF keyed by ``u`` and the "Caldera Derived Key" info string. Nothing here
 does I/O; `aiorinnai.auth` sends the values.
 """
 
@@ -45,7 +45,7 @@ _N_HEX: Final = (
 _N: Final = int(_N_HEX, 16)
 _G: Final = 2
 _INFO: Final = b"Caldera Derived Key\x01"
-_RANDOM_SIZE: Final = 128  # bytes of the private ephemeral, as Amplify draws
+_RANDOM_SIZE: Final = 128  # bytes of the private ephemeral, as the app draws
 # Plain hex digits only: int(..., 16) would also take a sign, "0x" or spaces.
 _HEX: Final = re.compile(r"[0-9a-fA-F]+")
 
@@ -140,8 +140,8 @@ class SrpSession:
             secret_block: The challenge's ``SECRET_BLOCK``, base64.
             timestamp: The `timestamp` sent alongside the signature.
 
-        Amplify reads ``SALT`` and ``SRP_B`` as integers, so leading zero
-        bytes in them do not count. Amplify also aborts when ``u`` is 0; that
+        The app reads ``SALT`` and ``SRP_B`` as integers, so leading zero
+        bytes in them do not count. The app also aborts when ``u`` is 0; that
         needs a SHA-256 of 0, so it is not checked.
 
         Raises:

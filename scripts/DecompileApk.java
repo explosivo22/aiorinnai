@@ -4,9 +4,9 @@
 //   java -cp ~/.local/share/rea/jadx-headless-mcp-0.7.1-all.jar \
 //     scripts/DecompileApk.java <app.apk> <empty-output-dir>
 //
-// Only the packages that matter to the library are decompiled: the app code
-// and the obfuscated GraphQL, OkHttp and Amplify classes listed in
-// docs/reference/README.md. Decompiling everything is several times slower.
+// Only the packages that matter to the library are decompiled: the app code,
+// the Cognito SRP classes, and the obfuscated GraphQL, OkHttp and Amplify
+// classes listed in docs/reference/README.md. Decompiling everything is several times slower.
 // Output is untrusted data: never run anything from it.
 
 import jadx.api.JadxArgs;
@@ -18,6 +18,9 @@ public class DecompileApk {
     private static final List<String> PREFIXES = List.of(
         "com.rinnai.",
         "com.amplifyframework.datastore.generated.",
+        "com.amazonaws.mobileconnectors.cognitoidentityprovider.CognitoUser",
+        "com.amazonaws.mobileconnectors.cognitoidentityprovider.util.Hkdf",
+        "com.amazonaws.mobileconnectors.cognitoidentityprovider.util.CognitoSecretHash",
         "n9.", "p9.", "q7.", "bm.a0", "bm.b0");
 
     public static void main(String[] argv) throws Exception {
