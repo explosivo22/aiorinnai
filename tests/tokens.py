@@ -1,0 +1,53 @@
+"""Build JWTs and saved tokens for tests.
+
+The JWTs are unsigned: the library reads their claims and never checks a
+signature, as the app does (Cognito checks it).
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import time
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from aiorinnai import Tokens
+
+CURRENT_CLIENT_ID = "42iagb39nn9vukjmphb9tda8g8"
+LEGACY_CLIENT_ID = "5ghq3i6k4p9s7dfu34ckmec91"
+ACCOUNT_ID = "0f3c1a2b-4d5e-6f70-8192-a3b4c5d6e7f8"
+
+
+def _b64url(value: bytes) -> str:
+    return base64.urlsafe_b64encode(value).rstrip(b"=").decode()
+
+
+def jwt(**claims: object) -> str:
+    """Return an unsigned JWT carrying ``claims``."""
+    header = _b64url(json.dumps({"alg": "none"}).encode())
+    payload = _b64url(json.dumps(claims).encode())
+    return f"{header}.{payload}.sig"
+
+
+def id_token(*, expires_in: int = 3600, name: str = "id", sub: str = ACCOUNT_ID) -> str:
+    """An ID token for the test Account; ``name`` tells tokens apart."""
+    return jwt(exp=int(time.time()) + expires_in, sub=sub, name=name)
+
+
+def saved_tokens(
+    *,
+    expires_in: int = 3600,
+    client_id: str = CURRENT_CLIENT_ID,
+    name: str = "saved",
+) -> Tokens:
+    """Saved tokens as Home Assistant would hand them back."""
+    token = id_token(expires_in=expires_in, name=name)
+    return {
+        "id_token": token,
+        "access_token": f"access-{name}",
+        "refresh_token": f"refresh-{name}",
+        "expires_at": int(time.time()) + expires_in,
+        "username": ACCOUNT_ID,
+        "client_id": client_id,
+    }

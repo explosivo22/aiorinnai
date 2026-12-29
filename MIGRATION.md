@@ -12,15 +12,59 @@ The 0.5.1 `API` and its handlers still work and still raise the 0.5.1 errors. Ea
 
 ### Client
 
-`RinnaiClient` will replace `API`. So far it only takes its options; its methods arrive slice by slice.
+`RinnaiClient` will replace `API`. So far it takes its options and signs in; its request methods arrive slice by slice.
 
 | 0.5.1 | 0.6.0 |
 |---|---|
-| `API(session=None, timeout=30.0, retry_count=3, retry_delay=1.0, retry_multiplier=2.0, executor_timeout=30.0)` | `RinnaiClient(*, session=None, request_timeout=10.0, connection_retries=1)`; every argument is keyword-only |
+| `API(session=None, timeout=30.0, retry_count=3, retry_delay=1.0, retry_multiplier=2.0, executor_timeout=30.0)` | `RinnaiClient(*, session=None, tokens=None, on_tokens_updated=None, request_timeout=10.0, connection_retries=1)`; every argument is keyword-only |
 | `executor_timeout` | gone: nothing runs in an executor |
 | `timeout` applied only to a session the library created | `request_timeout` applies to every request, on Home Assistant's session too |
 | `retry_count=3` attempts in all, with backoff (`retry_delay`, `retry_multiplier`), for connection errors | `connection_retries=1` immediate retry, for timeouts and connection errors only; HTTP errors are never retried |
 | `await api.close()` | `await client.close()`, or `async with RinnaiClient() as client:`. Neither closes Home Assistant's session. |
+
+### Signing in and staying signed in
+
+The client signs in exactly as the official app does: Cognito SRP through the app's current app client (`42iagb39nn9vukjmphb9tda8g8`, with its secret hash), over Home Assistant's session, with nothing in an executor. It refreshes the ID token itself when it is within 5 minutes of expiry, one refresh at a time, and refreshes once and retries when a request is answered 401.
+
+| 0.5.1 | 0.6.0 |
+|---|---|
+| `await api.async_login(email, password)` | `await client.sign_in(email, password)` |
+| `await api.async_renew_access_token(email, access_token, refresh_token)` on every setup | `RinnaiClient(session=..., tokens=entry.data["tokens"], on_tokens_updated=...)`: the client refreshes on its own |
+| `await api.async_check_token()` | gone: every request checks expiry from the JWT, locally |
+| `api.access_token`, `api.refresh_token`, `api.id_token` | `client.tokens`: a copy of all of them as one `Tokens` dict, or `None` before sign-in |
+| the integration compares and saves new tokens after each poll | `on_tokens_updated(tokens)` fires after every sign-in and refresh; save `tokens` to the config entry there. It may be sync or async; an exception from it is logged, not raised. |
+| `CONF_STORED_PASSWORD`, kept to sign in again | not needed: store only the `Tokens` dict. When the refresh token stops working, the client raises `RinnaiInvalidCredentialsError`; start reauth. |
+| the email as the config entry's unique id | `client.account_id`, the Account's Cognito `sub`, which never changes. Compare it after a reauth to make sure the same Account signed in. |
+
+`Tokens` is a `TypedDict` that is already JSON-serialisable:
+
+```python
+{
+    "id_token": "...",
+    "access_token": "...",
+    "refresh_token": "...",
+    "expires_at": 1767225600,  # the ID token's exp, Unix seconds
+    "username": "...",         # the Cognito username, for the secret hash
+    "client_id": "42iagb39nn9vukjmphb9tda8g8",
+}
+```
+
+Passing saved tokens that are malformed, or that name another app client, raises `RinnaiValidationError`.
+
+**Moving existing config entries.** 0.5.1 entries hold `email`, `access_token` and `refresh_token` from the old app client, and no ID token. Build `Tokens` from them once, in a config entry migration, and the user need not sign in again (ADR 0002):
+
+```python
+tokens: Tokens = {
+    "id_token": "",
+    "access_token": data[CONF_ACCESS_TOKEN],
+    "refresh_token": data[CONF_REFRESH_TOKEN],
+    "expires_at": 0,            # refresh on the first request
+    "username": data[CONF_EMAIL],
+    "client_id": "5ghq3i6k4p9s7dfu34ckmec91",  # the old app client
+}
+```
+
+These tokens keep refreshing through the old client. The next `sign_in` (a reauth, say) moves the entry to the current client. `account_id` needs an ID token, so read it after the first request, or after `sign_in`. Drop the stored password in the same migration.
 
 ### Errors
 
@@ -30,7 +74,7 @@ Import every error from `aiorinnai`, never from a submodule. Every new error der
 
 | 0.5.1 | 0.6.0 | Raise in Home Assistant |
 |---|---|---|
-| `Unauthenticated` (wrong password) | `RinnaiInvalidCredentialsError` | `ConfigEntryAuthFailed` (reauth); in the config flow, show "invalid auth" |
+| `Unauthenticated` (wrong password) | `RinnaiInvalidCredentialsError` (also for Cognito's `NotAuthorizedException` on refresh) | `ConfigEntryAuthFailed` (reauth); in the config flow, show "invalid auth" |
 | `Unauthenticated` (refresh failed) | `RinnaiInvalidCredentialsError` | `ConfigEntryAuthFailed` |
 | `UserNotFound` | `RinnaiAccountNotFoundError` | `ConfigEntryAuthFailed`; in the config flow, show "no such account" |
 | `UserNotConfirmed` | `RinnaiAccountNotConfirmedError` | `ConfigEntryAuthFailed`; in the config flow, ask the user to confirm their email |

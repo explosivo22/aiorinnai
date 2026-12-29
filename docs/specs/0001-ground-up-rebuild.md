@@ -31,25 +31,25 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 
 ### Signing in and staying signed in
 
-1. As an integration developer, I want to sign in with an **Account**'s email and password, so that I can get tokens for that **Account**.
-2. As an integration developer, I want sign-in to use the same Cognito flow, app client and secret hash as the official app, so that it keeps working as long as the app does.
-3. As an integration developer, I want sign-in to make no blocking calls on the event loop, so that Home Assistant raises no blocking-call warnings and stays responsive.
-4. As an integration developer, I want sign-in to go through the HTTP session I supply, so that it uses Home Assistant's shared session, proxy and SSL settings.
-5. As an integration developer, I want to create a client from saved tokens alone, so that Home Assistant never stores the user's password.
-6. As an integration developer, I want the client to refresh tokens on its own before they expire, so that I never manage expiry.
-7. As an integration developer, I want one callback each time tokens change, so that I can save them to the config entry right away.
-8. As an integration developer, I want overlapping requests to trigger only one token refresh, so that parallel polls don't race or waste refresh calls.
-9. As an existing Home Assistant user, I want tokens issued by the old app client to keep refreshing, so that upgrading doesn't force me to sign in again.
-10. As an existing Home Assistant user, I want my next sign-in to move me to the current app client, so that I stop depending on the old one.
-11. As an integration developer, I want a wrong password to raise an invalid-credentials error, so that I can start Home Assistant's reauth flow.
-12. As an integration developer, I want an expired or revoked refresh token to raise the same invalid-credentials error, so that the integration asks the user to sign in again.
-13. As an integration developer, I want an unknown email to raise an account-not-found error, so that I can show "no such account".
-14. As an integration developer, I want an unconfirmed **Account** to raise an account-not-confirmed error, so that I can tell the user to confirm their email.
-15. As an integration developer, I want a forced password reset to raise a password-reset-required error, so that I can tell the user what to do.
-16. As an integration developer, I want throttling by Cognito to raise a rate-limit error, so that I can retry later instead of starting reauth.
-17. As an integration developer, I want a request rejected with 401 to be retried once with a fresh token, so that a token that expires between checks doesn't fail a poll.
-18. As an integration developer, I want read-only access to the current tokens, so that I can inspect them in tests and diagnostics.
-19. As an integration developer, I want a stable **Account** id, so that I can use it as the config entry's unique id and check that reauth signs into the same **Account**.
+1. As an integration developer, I want to sign in with an **Account**'s email and password, so that I can get tokens for that **Account**. ✅ slice 3
+2. As an integration developer, I want sign-in to use the same Cognito flow, app client and secret hash as the official app, so that it keeps working as long as the app does. ✅ slice 3
+3. As an integration developer, I want sign-in to make no blocking calls on the event loop, so that Home Assistant raises no blocking-call warnings and stays responsive. ✅ slice 3 (the SRP maths takes about 40 ms of CPU per sign-in, with no I/O)
+4. As an integration developer, I want sign-in to go through the HTTP session I supply, so that it uses Home Assistant's shared session, proxy and SSL settings. ✅ slice 3
+5. As an integration developer, I want to create a client from saved tokens alone, so that Home Assistant never stores the user's password. ✅ slice 3
+6. As an integration developer, I want the client to refresh tokens on its own before they expire, so that I never manage expiry. ✅ slice 3 (tested on the auth module over the real transport; public-API tests follow with the first request method)
+7. As an integration developer, I want one callback each time tokens change, so that I can save them to the config entry right away. ✅ slice 3
+8. As an integration developer, I want overlapping requests to trigger only one token refresh, so that parallel polls don't race or waste refresh calls. ✅ slice 3 (tested on the auth module over the real transport; public-API tests follow with the first request method)
+9. As an existing Home Assistant user, I want tokens issued by the old app client to keep refreshing, so that upgrading doesn't force me to sign in again. ✅ slice 3 (tested on the auth module over the real transport; public-API tests follow with the first request method)
+10. As an existing Home Assistant user, I want my next sign-in to move me to the current app client, so that I stop depending on the old one. ✅ slice 3
+11. As an integration developer, I want a wrong password to raise an invalid-credentials error, so that I can start Home Assistant's reauth flow. ✅ slice 3
+12. As an integration developer, I want an expired or revoked refresh token to raise the same invalid-credentials error, so that the integration asks the user to sign in again. ✅ slice 3 (tested on the auth module over the real transport; public-API tests follow with the first request method)
+13. As an integration developer, I want an unknown email to raise an account-not-found error, so that I can show "no such account". ✅ slice 3
+14. As an integration developer, I want an unconfirmed **Account** to raise an account-not-confirmed error, so that I can tell the user to confirm their email. ✅ slice 3
+15. As an integration developer, I want a forced password reset to raise a password-reset-required error, so that I can tell the user what to do. ✅ slice 3 (`PasswordResetRequiredException` and the `NEW_PASSWORD_REQUIRED` challenge)
+16. As an integration developer, I want throttling by Cognito to raise a rate-limit error, so that I can retry later instead of starting reauth. ✅ slice 3
+17. As an integration developer, I want a request rejected with 401 to be retried once with a fresh token, so that a token that expires between checks doesn't fail a poll. ✅ slice 3 (tested on the auth module over the real transport; public-API tests follow with the first request method)
+18. As an integration developer, I want read-only access to the current tokens, so that I can inspect them in tests and diagnostics. ✅ slice 3
+19. As an integration developer, I want a stable **Account** id, so that I can use it as the config entry's unique id and check that reauth signs into the same **Account**. ✅ slice 3 (the ID token's `sub`)
 
 ### Account flows (parity with the app)
 
@@ -158,11 +158,11 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 92. As an integration developer, I want connection errors retried once by default, configurable, and HTTP error responses never retried, so that the library doesn't pile its retries on top of Home Assistant's. ✅ slice 2 (tested at the transport; public-API tests follow with the first request method)
 93. As an integration developer, I want timeouts, DNS failures, refused connections and 5xx responses to raise a connection error, so that Home Assistant marks the update failed and retries later. ✅ slice 2 (tested at the transport; public-API tests follow with the first request method)
 94. As an integration developer, I want other 4xx responses and malformed bodies to raise an API error, so that I can tell bugs from outages. ✅ slice 2 (tested at the transport; public-API tests follow with the first request method)
-95. As an integration developer, I want no raw aiohttp, asyncio, JSON or parsing exception to ever reach me, so that I only catch the library's errors. ✅ slice 2 (for the HTTP request path; Cognito and model parsing follow in slices 3 and 4)
+95. As an integration developer, I want no raw aiohttp, asyncio, JSON or parsing exception to ever reach me, so that I only catch the library's errors. ✅ slice 2 (for the HTTP request path), slice 3 (Cognito; model parsing follows in slice 4)
 96. As an integration developer, I want the library never to close a session I supplied, so that Home Assistant's shared session survives. ✅ slice 2
 97. As a script author, I want the client to work as an async context manager with its own session when I supply none, so that quick scripts stay short. ✅ slice 2 (creating and closing its own session is tested at the transport; public-API tests follow with the first request method)
 98. As an integration developer, I want an honest library user agent, so that Rinnai can see the traffic is from aiorinnai. ✅ slice 2
-99. As a user who pastes logs into public issues, I want no password, token, secret hash or Authorization header in any log line, repr or error message, so that my **Account** stays safe.
+99. As a user who pastes logs into public issues, I want no password, token, secret hash or Authorization header in any log line, repr or error message, so that my **Account** stays safe. ✅ slice 3 for sign-in and refresh (later request paths add their own tests)
 100. As an integration developer, I want to know the cloud may show the old value for a few minutes after a command, so that I can show the new state optimistically. The library itself caches nothing.
 
 ### Maintainers and contributors
@@ -268,6 +268,17 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
      - aioresponses 0.7.9, the latest release, cannot build responses on aiohttp 3.14. The `mock` fixture in `tests/conftest.py` works around it.
      - **Open for slice 6:** retrying a timeout can repeat a mutation the cloud already applied. That is harmless for shadow commands, which set state, but `CreateDeviceSchedule` could create a duplicate **Recirculation Schedule**. Decide there whether creates skip the retry.
   3. auth
+
+     *Landed.*
+     - `srp.py` holds the SRP maths and the secret hash, with no I/O. Its known answers were computed once with pycognito's independent implementation and are literals in the tests. `auth.py` holds `Tokens`, the Cognito error mapping, JWT claims, and `Auth`, the transport's `TokenSource`.
+     - The transport takes an `error_body` hook that maps an error response by its body before the status mapping applies, as slice 2 left open. Cognito answers with `Content-Type: application/x-amz-json-1.1`, set over `json=`'s default (checked against a real aiohttp 3.14 server).
+     - `TokenSource.refresh_id_token` now takes the ID token the cloud rejected and refreshes only while it is still current, so concurrent 401s share one refresh.
+     - `Tokens` is a JSON-serialisable `TypedDict`: `id_token`, `access_token`, `refresh_token`, `expires_at` (the ID token's `exp`), `username` (the challenge's `USERNAME`, which the refresh's secret hash needs) and `client_id`. Saved tokens are checked on construction. Empty ID and access tokens with `expires_at` 0 are allowed, so 0.5.1 entries, which kept no ID token, can be migrated; the first request refreshes them. MIGRATION.md shows how.
+     - The callback fires once per new token set, never for restored tokens; an exception from it is logged (§8.6). `account_id` is the ID token's `sub`.
+     - Cognito's message stays out of errors, which name only the code, since a message can repeat what was sent.
+     - No public method sends an authorized request yet, so refresh, single-flight and 401-retry are tested on `Auth` with the real `Transport`. Move or repeat them at the public API with the first request method (slice 4).
+     - `api.py`, the 0.5.1 login, stays: `device.py` and `user.py` still send their requests through it. It goes with them in slices 4 and 5, and pycognito, boto3, botocore and attrs go with it.
+     - `random_bytes`, the SRP random source for tests, is a public constructor option, as the Testing Decisions ask.
   4. reads and models
   5. temperature, Recirculation, Vacation Mode, on/off, Maintenance Retrieval and timezone commands
   6. Recirculation Schedules

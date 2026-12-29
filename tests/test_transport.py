@@ -390,12 +390,14 @@ class FakeTokens:
 
     def __init__(self, refresh_error: Exception | None = None) -> None:
         self.refreshes = 0
+        self.rejected: list[str] = []
         self._refresh_error = refresh_error
 
     async def id_token(self) -> str:
         return f"id-{self.refreshes + 1}"
 
-    async def refresh_id_token(self) -> str:
+    async def refresh_id_token(self, rejected: str) -> str:
+        self.rejected.append(rejected)
         if self._refresh_error is not None:
             raise self._refresh_error
         self.refreshes += 1
@@ -430,6 +432,7 @@ async def test_a_401_refreshes_once_and_retries_with_the_new_token(
 
     assert result == {"connected": True}
     assert tokens.refreshes == 1
+    assert tokens.rejected == ["id-1"]
     first, second = sent(mock, "GET", SHADOW_URL)
     assert (bearer(first), bearer(second)) == ("Bearer id-1", "Bearer id-2")
 
@@ -487,3 +490,57 @@ async def test_no_token_appears_in_the_error_or_the_log(
         assert "id-1" not in text
         assert "id-2" not in text
     assert caught.value.__cause__ is None
+
+
+COGNITO_URL = "https://cognito-idp.us-east-1.amazonaws.com/"
+
+
+def teapot_for_400(status: int, body: bytes) -> aiorinnai.RinnaiError | None:
+    """An error-body hook that maps only a 400 whose body says "teapot"."""
+    if status == 400 and body == b"teapot":
+        return aiorinnai.RinnaiAccountNotFoundError("mapped from the body")
+    return None
+
+
+async def test_the_error_hook_maps_an_error_body(
+    mock: aioresponses, transport: Transport
+) -> None:
+    mock.post(COGNITO_URL, status=400, body=b"teapot")
+
+    with pytest.raises(aiorinnai.RinnaiAccountNotFoundError):
+        await transport.request_json("POST", COGNITO_URL, error_body=teapot_for_400)
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "error"),
+    [
+        (400, b"other", aiorinnai.RinnaiApiError),
+        (500, b"teapot", aiorinnai.RinnaiConnectionError),
+    ],
+)
+async def test_the_status_decides_when_the_error_hook_declines(
+    mock: aioresponses,
+    transport: Transport,
+    status: int,
+    body: bytes,
+    error: type[aiorinnai.RinnaiError],
+) -> None:
+    mock.post(COGNITO_URL, status=status, body=body)
+
+    with pytest.raises(error) as caught:
+        await transport.request_json("POST", COGNITO_URL, error_body=teapot_for_400)
+
+    assert type(caught.value) is error
+
+
+async def test_the_error_hook_is_not_asked_about_a_success(
+    mock: aioresponses, transport: Transport
+) -> None:
+    mock.post(COGNITO_URL, status=200, body=b'{"ok": true}')
+
+    def never(status: int, body: bytes) -> aiorinnai.RinnaiError | None:
+        raise AssertionError((status, body))
+
+    assert await transport.request_json("POST", COGNITO_URL, error_body=never) == {
+        "ok": True
+    }

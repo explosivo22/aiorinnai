@@ -22,10 +22,14 @@ from aiorinnai.errors import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
 type JSONObject = dict[str, Any]
 type HttpMethod = Literal["GET", "POST", "PATCH"]
+# Maps an error response (status 400 and above, and its body) to the library
+# error it means, or None to fall back to the status alone. Cognito needs it:
+# it answers every failure with HTTP 400 and its code in the body.
+type ErrorBodyMapper = Callable[[int, bytes], RinnaiError | None]
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -66,8 +70,11 @@ class TokenSource(Protocol):
         """Return a current ID token, refreshing first if it is about to expire."""
         ...
 
-    async def refresh_id_token(self) -> str:
-        """Refresh the tokens now, because the cloud rejected the ID token.
+    async def refresh_id_token(self, rejected: str) -> str:
+        """Refresh the tokens, because the cloud rejected the ``rejected`` ID token.
+
+        When the current ID token is no longer ``rejected``, another request
+        has refreshed already, so the current one is returned as it is.
 
         Raises:
             RinnaiAuthenticationError: The refresh token was rejected.
@@ -123,6 +130,7 @@ class Transport:
         headers: Mapping[str, str] | None = None,
         body: JSONObject | None = None,
         tokens: TokenSource | None = None,
+        error_body: ErrorBodyMapper | None = None,
     ) -> bytes:
         """Send one request and return the response body.
 
@@ -137,8 +145,11 @@ class Transport:
             headers: Headers to send besides the user agent.
             body: A JSON object to send as the body.
             tokens: Where to get the ID token, for a request that needs one.
+            error_body: Maps an error response by its body, before the status
+                mapping applies.
 
         Raises:
+            RinnaiError: Whatever ``error_body`` maps an error response to.
             RinnaiAuthenticationError: With ``tokens``: the Rinnai cloud
                 answered 401 again after the refresh, or 403; or the refresh
                 failed.
@@ -150,20 +161,24 @@ class Transport:
         base_headers = {"User-Agent": f"aiorinnai/{aiorinnai.__version__}"}
         base_headers.update(headers or {})
         if tokens is None:
-            return await self._with_retries(method, url, base_headers, body, target)
+            return await self._with_retries(
+                method, url, base_headers, body, target, error_body=error_body
+            )
 
         def with_bearer(token: str) -> dict[str, str]:
             return {**base_headers, "Authorization": f"Bearer {token}"}
 
+        id_token = await tokens.id_token()
         try:
             return await self._with_retries(
                 method,
                 url,
-                with_bearer(await tokens.id_token()),
+                with_bearer(id_token),
                 body,
                 target,
                 authorized=True,
                 signal_unauthorized=True,
+                error_body=error_body,
             )
         except _UnauthorizedError:
             # The app's AuthInterceptor refreshes once on 401 and retries.
@@ -171,10 +186,11 @@ class Transport:
         return await self._with_retries(
             method,
             url,
-            with_bearer(await tokens.refresh_id_token()),
+            with_bearer(await tokens.refresh_id_token(id_token)),
             body,
             target,
             authorized=True,
+            error_body=error_body,
         )
 
     async def request_json(
@@ -185,15 +201,24 @@ class Transport:
         headers: Mapping[str, str] | None = None,
         body: JSONObject | None = None,
         tokens: TokenSource | None = None,
+        error_body: ErrorBodyMapper | None = None,
     ) -> JSONObject:
         """Send one request and return the JSON object it answers with.
 
         Raises:
+            RinnaiError: As for `request`.
             RinnaiAuthenticationError: As for `request`.
             RinnaiConnectionError: As for `request`.
             RinnaiApiError: As for `request`, or the body is not a JSON object.
         """
-        raw = await self.request(method, url, headers=headers, body=body, tokens=tokens)
+        raw = await self.request(
+            method,
+            url,
+            headers=headers,
+            body=body,
+            tokens=tokens,
+            error_body=error_body,
+        )
         try:
             parsed: object = json.loads(raw)
         except ValueError as err:  # JSONDecodeError and UnicodeDecodeError
@@ -258,6 +283,7 @@ class Transport:
         *,
         authorized: bool = False,
         signal_unauthorized: bool = False,
+        error_body: ErrorBodyMapper | None = None,
     ) -> bytes:
         """Send the request, retrying only timeouts and connection failures."""
         failures = 0
@@ -271,6 +297,7 @@ class Transport:
                     target,
                     authorized=authorized,
                     signal_unauthorized=signal_unauthorized,
+                    error_body=error_body,
                 )
             except _RETRYABLE as err:
                 failures += 1
@@ -296,6 +323,7 @@ class Transport:
         *,
         authorized: bool,
         signal_unauthorized: bool,
+        error_body: ErrorBodyMapper | None,
     ) -> bytes:
         """Send the request once and return the body of a successful response."""
         if self._session is None:
@@ -310,5 +338,9 @@ class Transport:
             if signal_unauthorized and resp.status == _UNAUTHORIZED:
                 raise _UnauthorizedError
             if resp.status >= _CLIENT_ERROR:
+                if error_body is not None and (
+                    mapped := error_body(resp.status, await resp.read())
+                ):
+                    raise mapped
                 raise error_for_status(resp.status, target, authorized=authorized)
             return await resp.read()

@@ -30,6 +30,7 @@ Example:
 from __future__ import annotations
 
 from aiorinnai.api import API
+from aiorinnai.auth import Tokens, TokensCallback
 from aiorinnai.client import RinnaiClient
 from aiorinnai.device import Device
 from aiorinnai.errors import (
@@ -94,6 +95,8 @@ __all__ = [
     "RinnaiValidationError",
     "ShadowData",
     "TemperatureUnit",
+    "Tokens",
+    "TokensCallback",
     "Unauthenticated",
     "UnknownError",
     "User",
