@@ -1,0 +1,3 @@
+# Tokens remember which Cognito app client issued them
+
+The current Rinnai app uses Cognito app client `42iagb39nn9vukjmphb9tda8g8`, which has a client secret. 0.5.1 used the old React Native client `5ghq3i6k4p9s7dfu34ckmec91`. A refresh token only works with the client that issued it, so switching everyone at once would force every existing Home Assistant user to sign in again. New sign-ins use the current client. The saved tokens record their client ID, so tokens from the old client keep refreshing through it until the next sign-in moves the user over. Home Assistant keeps only the tokens, never the password. When a refresh token stops working, the library raises the authentication error and the integration asks the user to sign in again.

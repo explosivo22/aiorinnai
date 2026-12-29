@@ -1,0 +1,306 @@
+# Spec 0001: Ground-up rebuild of aiorinnai (0.6.0)
+
+- **Status:** ready-for-agent
+- **Branch:** `rebuild`
+- **Tracked:** locally in this file. Tick user stories off here as slices land; no GitHub issues.
+- **Reference:** the official Rinnai Central Android app, 5.1.1 (build 358), is the source of truth for every endpoint, payload, allowed value and auth flow. Its decompiled findings are committed under the repo's reference docs. Vocabulary follows `GLOSSARY.md`, rules follow `CODING_STANDARDS.md`, and decisions follow `docs/adr/`.
+
+## Problem Statement
+
+People who automate a Rinnai tankless **Water Heater**, above all the Home Assistant integration, depend on aiorinnai to talk to the Rinnai Control-R cloud. Version 0.5.1 has drifted from the official app, and it behaves in ways an integration cannot trust:
+
+- It signs in through a Cognito app client the official app no longer uses, sends commands to a host the app no longer uses, and sends some commands with payloads the app never sends. Setting the **Recirculation** duration is one of them.
+- It accepts temperatures and durations the app would never offer, and rejects some the app does offer.
+- It runs blocking boto3/pycognito calls on worker threads, ignores its own timeout when Home Assistant passes in a session, and sends a token check to the executor before every request.
+- It sometimes drops failures silently, returning `{}`, `None` or a `success=False` object instead of raising, so the integration cannot tell a wrong password from an outage from a bad response.
+- The integration has to store the user's password to stay signed in.
+- Many things the app can do are missing: **Recirculation Schedules**, **Alert History**, **Firmware Update**, connection status, timezone, renaming a **Water Heater**, **Account** profile, **Dealer Monitoring**, and the app's account flows (sign-up, password reset, password change).
+- Local network control lives inside the integration instead of the library.
+
+## Solution
+
+A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change with no compatibility shims, and it ships a migration guide for the integration.
+
+- **One client.** A single async client works over a caller-supplied HTTP session. It signs in exactly the way the official app does, keeps itself signed in from saved tokens alone, and tells the caller whenever its tokens change so they can be saved.
+- **Readable state.** Every **Water Heater** is a typed, read-only snapshot. It keeps the original cloud response for diagnostics and offers properties that apply the app's own unit scaling.
+- **Commands.** Every command the app sends for Control-R heaters exists, sends the app's exact payload, accepts only the values the app would offer (and publishes those values), and raises a specific, categorised error on any failure. Nothing fails silently.
+- **Local control.** A local network client gives the same commands and the same error categories without the cloud.
+
+## User Stories
+
+### Signing in and staying signed in
+
+1. As an integration developer, I want to sign in with an **Account**'s email and password, so that I can get tokens for that **Account**.
+2. As an integration developer, I want sign-in to use the same Cognito flow, app client and secret hash as the official app, so that it keeps working as long as the app does.
+3. As an integration developer, I want sign-in to make no blocking calls on the event loop, so that Home Assistant raises no blocking-call warnings and stays responsive.
+4. As an integration developer, I want sign-in to go through the HTTP session I supply, so that it uses Home Assistant's shared session, proxy and SSL settings.
+5. As an integration developer, I want to create a client from saved tokens alone, so that Home Assistant never stores the user's password.
+6. As an integration developer, I want the client to refresh tokens on its own before they expire, so that I never manage expiry.
+7. As an integration developer, I want one callback each time tokens change, so that I can save them to the config entry right away.
+8. As an integration developer, I want overlapping requests to trigger only one token refresh, so that parallel polls don't race or waste refresh calls.
+9. As an existing Home Assistant user, I want tokens issued by the old app client to keep refreshing, so that upgrading doesn't force me to sign in again.
+10. As an existing Home Assistant user, I want my next sign-in to move me to the current app client, so that I stop depending on the old one.
+11. As an integration developer, I want a wrong password to raise an invalid-credentials error, so that I can start Home Assistant's reauth flow.
+12. As an integration developer, I want an expired or revoked refresh token to raise the same invalid-credentials error, so that the integration asks the user to sign in again.
+13. As an integration developer, I want an unknown email to raise an account-not-found error, so that I can show "no such account".
+14. As an integration developer, I want an unconfirmed **Account** to raise an account-not-confirmed error, so that I can tell the user to confirm their email.
+15. As an integration developer, I want a forced password reset to raise a password-reset-required error, so that I can tell the user what to do.
+16. As an integration developer, I want throttling by Cognito to raise a rate-limit error, so that I can retry later instead of starting reauth.
+17. As an integration developer, I want a request rejected with 401 to be retried once with a fresh token, so that a token that expires between checks doesn't fail a poll.
+18. As an integration developer, I want read-only access to the current tokens, so that I can inspect them in tests and diagnostics.
+19. As an integration developer, I want a stable **Account** id, so that I can use it as the config entry's unique id and check that reauth signs into the same **Account**.
+
+### Account flows (parity with the app)
+
+20. As a library user, I want to sign up a new **Account**, so that I can do everything the app's registration does.
+21. As a library user, I want to confirm a sign-up with the emailed code, so that a new **Account** can sign in.
+22. As a library user, I want to resend the confirmation code, so that I can recover from a lost email.
+23. As a library user, I want to start a forgotten-password reset, so that I can recover an **Account**.
+24. As a library user, I want to finish the reset with the code and a new password, so that I can sign in again.
+25. As a signed-in library user, I want to change my password, so that I can rotate it without the app.
+26. As a library user, I want each account flow to raise the same categorised errors as sign-in, so that I handle them the same way.
+
+### Reading Account and Water Heater state
+
+27. As an integration developer, I want to fetch the signed-in **Account**, so that I can show its name and use its id.
+28. As an integration developer, I want to fetch all of the **Account**'s **Water Heaters** in one call, so that one coordinator poll updates every heater.
+29. As an integration developer, I want results that span several pages to be followed to the end, so that no **Water Heater** or **Recirculation Schedule** goes missing.
+30. As an integration developer, I want to fetch one **Water Heater** by id, so that I can refresh it after a command.
+31. As an integration developer, I want an unknown **Water Heater** id to raise a not-found error, so that I don't treat a missing heater as an empty one.
+32. As an integration developer, I want an **Account** with no cloud record after sign-in to raise a not-found error, so that the problem shows instead of being hidden.
+33. As an integration developer, I want each **Water Heater** as a typed, read-only snapshot, so that I can compare snapshots and skip updates when nothing changed.
+34. As an integration developer, I want each snapshot to keep the original cloud response, so that diagnostics can show exactly what the cloud sent.
+35. As an integration developer, I want a documented list of sensitive keys in that response, so that diagnostics can redact them.
+36. As an integration developer, I want the set-point, inlet and outlet temperatures, so that I can show water temperatures.
+37. As an integration developer, I want flow rate in gallons per minute, scaled the way the app scales it, so that the value matches the app.
+38. As an integration developer, I want combustion hours, combustion cycles, pump hours, pump cycles, fan current and fan frequency, scaled as the app scales them, so that maintenance sensors match the app.
+39. As an integration developer, I want the other heater readings the app shows (heat-exchanger outlet, bypass servo, flow control position, exhaust, antifreeze and internal temperatures), so that advanced diagnostics are available.
+40. As an integration developer, I want the raw value behind every scaled property, so that I can check the scaling.
+41. As an integration developer, I want Recirculation state, **Recirculation** duration, **Vacation Mode**, priority status and operation state, so that switches and selectors show the true state.
+42. As an integration developer, I want the **Module**'s WiFi network, signal strength, local IP and firmware version, so that I can show connectivity diagnostics.
+43. As an integration developer, I want the model, serial number, heater and **Module** firmware versions, so that I can fill in Home Assistant's device registry.
+44. As an integration developer, I want each **Water Heater**'s online status from the cloud, so that I can mark entities unavailable when it is offline.
+45. As an integration developer, I want the **Module** model (RWM200 or older Control-R), so that the right options and features are offered.
+46. As an integration developer, I want unknown enum values to come through as an explicit "unknown" with the raw value kept, so that new cloud values neither crash parsing nor get lost.
+47. As an integration developer, I want a response that lacks a field the library needs, or cannot be parsed, to raise an API error, so that bad data never turns into wrong state.
+48. As an integration developer, I want GraphQL errors in any response to raise an API error that carries the cloud's message, so that every query fails the same way.
+
+### Temperature
+
+49. As an integration developer, I want to set the **Water Heater**'s temperature, sending exactly the app's payload, so that it behaves as in the app.
+50. As an integration developer, I want the list of temperatures the app would offer for this heater (98–110 °F in steps of 2, 110–185 °F in steps of 5, limited to the heater's own min/max, defaulting to 98–140), so that a selector shows only valid choices.
+51. As an integration developer, I want to give a temperature in Celsius and have it converted to Fahrenheit and checked against the same allowed values, so that metric users are supported.
+52. As an integration developer, I want a temperature outside the allowed values to raise a validation error before anything is sent, so that the service call fails clearly.
+
+### Recirculation
+
+53. As an integration developer, I want to start **Recirculation**, sending only the app's start payload, so that it behaves as in the app.
+54. As an integration developer, I want to start **Recirculation** with a duration in one call, so that I keep the convenience 0.5.1 gave me.
+55. As an integration developer, I want to stop **Recirculation**, so that I can end it early.
+56. As an integration developer, I want to set the **Recirculation** duration as its own command, with the app's payload, so that it matches the app. I also need to know that this stops **Recirculation**.
+57. As an integration developer, I want the allowed durations for this **Module** (5/15/30/45/60 minutes for RWM200, 5/15/30/60/120/240/360 otherwise), so that a selector offers only valid choices.
+58. As an integration developer, I want a duration outside the allowed values to raise a validation error before anything is sent, so that the service call fails clearly.
+
+### Recirculation Schedules
+
+59. As an integration developer, I want to list a **Water Heater**'s **Recirculation Schedules**, so that I can show them.
+60. As an integration developer, I want each **Recirculation Schedule** typed with its name, days, time windows and active flag, so that I don't parse the cloud's string format.
+61. As an integration developer, I want to create a **Recirculation Schedule** from days and time windows, encoded exactly as the app encodes them, so that the app shows it correctly.
+62. As an integration developer, I want creating a **Recirculation Schedule** to also send the shadow commands the app sends afterwards, including starting **Recirculation** when the current time is inside a window, so that the heater acts as it would after using the app.
+63. As an integration developer, I want to update a **Recirculation Schedule**, so that I can change its days, times or name.
+64. As an integration developer, I want to make a **Recirculation Schedule** active or inactive, so that I can pause it without deleting it.
+65. As an integration developer, I want to delete a **Recirculation Schedule**, so that I can remove it.
+66. As an integration developer, I want invalid days or time windows to raise a validation error before anything is sent, so that bad schedules never reach the cloud.
+
+### Vacation Mode, operation, maintenance and timezone
+
+67. As an integration developer, I want to turn **Vacation Mode** on and off with the app's exact payloads, so that it behaves as in the app.
+68. As an integration developer, I want to turn the **Water Heater** on and off, documented as a command the official app doesn't send, so that I keep the 0.5.1 feature while knowing its risk.
+69. As an integration developer, I want to request a **Maintenance Retrieval**, so that the next read has fresh diagnostic values, as the app's status screen does.
+70. As an integration developer, I want to set the **Water Heater**'s timezone from the app's list, so that schedules run at the right local time.
+71. As an integration developer, I want a timezone outside that list to raise a validation error, so that the heater never gets a timezone it can't use.
+
+### Alerts
+
+72. As an integration developer, I want a **Water Heater**'s **Alert History**, newest first, so that I can show recent faults.
+73. As an integration developer, I want each **Alert** to say whether it is an error or a warning, with its code and time, so that I can raise the right notification.
+74. As an integration developer, I want the app's description for every Control-R **Alert** code, so that users see "Ignition failure" rather than "11".
+75. As an integration developer, I want the descriptions for the board error codes too, so that codes the cloud reports are always explained.
+76. As an integration developer, I want an unknown **Alert** code to come back as unknown with its code kept, so that new codes never crash anything.
+77. As an integration developer, I want the **Water Heater**'s current error and warning codes as **Alerts**, so that a problem sensor shows the active fault.
+
+### Firmware Update
+
+78. As an integration developer, I want to know a **Module**'s installed firmware version and whether a **Firmware Update** is available, so that I can drive Home Assistant's update entity.
+79. As an integration developer, I want to ask the cloud for the latest firmware, as the app does, so that "available" is current.
+80. As an integration developer, I want to start a **Firmware Update** through a deliberately named method, so that it can't be triggered by accident.
+81. As an integration developer, I want starting a **Firmware Update** on a **Module** that isn't an RWM200, or that has none available, to raise a validation error, so that the library won't try an install the app wouldn't offer.
+
+### Water Heater, Account and Dealer management
+
+82. As an integration developer, I want to rename a **Water Heater**, so that its name matches the app.
+83. As a library user, I want to update my **Account** profile fields the app lets me edit, so that I have parity with the app.
+84. As a library user, I want to see pending **Dealer Monitoring** requests for my **Water Heaters**, so that I know who asks to watch them.
+85. As a library user, I want to accept, decline or cancel **Dealer Monitoring**, so that I control who watches my **Water Heater**.
+
+### Local network control
+
+86. As an integration developer, I want a local client that talks to a **Water Heater** over the LAN without the cloud, so that control works when the internet is down.
+87. As an integration developer, I want the local client to give status and system info as the same kind of typed models, so that entities don't care which path filled them.
+88. As an integration developer, I want the local client to offer the same commands (temperature, **Recirculation**, **Vacation Mode**, on/off, **Maintenance Retrieval**), with the same names and validation, so that switching paths is trivial.
+89. As an integration developer, I want local failures to raise the same error categories (connection, API, validation), so that error handling is shared.
+90. As an integration developer, I want a quick local connection test, so that a config flow can check the host.
+
+### Transport behaviour
+
+91. As an integration developer, I want every request to have its own timeout (10 s by default, as the app uses), even on a session I supplied, so that a hung request never blocks a poll.
+92. As an integration developer, I want connection errors retried once by default, configurable, and HTTP error responses never retried, so that the library doesn't pile its retries on top of Home Assistant's.
+93. As an integration developer, I want timeouts, DNS failures, refused connections and 5xx responses to raise a connection error, so that Home Assistant marks the update failed and retries later.
+94. As an integration developer, I want other 4xx responses and malformed bodies to raise an API error, so that I can tell bugs from outages.
+95. As an integration developer, I want no raw aiohttp, asyncio, JSON or parsing exception to ever reach me, so that I only catch the library's errors.
+96. As an integration developer, I want the library never to close a session I supplied, so that Home Assistant's shared session survives.
+97. As a script author, I want the client to work as an async context manager with its own session when I supply none, so that quick scripts stay short.
+98. As an integration developer, I want an honest library user agent, so that Rinnai can see the traffic is from aiorinnai.
+99. As a user who pastes logs into public issues, I want no password, token, secret hash or Authorization header in any log line, repr or error message, so that my **Account** stays safe.
+100. As an integration developer, I want to know the cloud may show the old value for a few minutes after a command, so that I can show the new state optimistically. The library itself caches nothing.
+
+### Maintainers and contributors
+
+101. As the integration maintainer, I want a migration guide mapping every 0.5.1 call the integration uses to its 0.6.0 replacement, so that I can port the integration without reading the diff.
+102. As the integration maintainer, I want the guide to map each library error to the Home Assistant exception it should become, so that reauth, retry and service errors are correct.
+103. As the integration maintainer, I want the guide to explain moving the config entry from a stored password to tokens only, so that existing users migrate cleanly.
+104. As the integration maintainer, I want the guide to list the new features and options I can expose as entities, so that the integration can reach parity with the app.
+105. As the integration maintainer, I want the guide updated in the same commit as each change, so that it always matches the branch.
+106. As the library maintainer, I want a smoke script that reads credentials from environment variables and exercises sign-in, reads and a harmless command against my real **Account**, so that I can confirm the new app client, the new host and on/off before release.
+107. As the library maintainer, I want only boto3-free, pycognito-free runtime dependencies, so that installs are small and Home Assistant's dependency rules are met.
+108. As a contributor or coding agent, I want CLAUDE.md, the README and the coding standards to describe the rewritten library, so that guidance matches the code.
+109. As the library maintainer, I want IDE state, the setup.py shim, the duplicate pytest config and stray build output removed, so that the repo holds only what it needs.
+110. As the library maintainer, I want CI to type-check strictly, lint, test on Python 3.12–3.14 at 100 % line and branch coverage, and confirm the built wheel contains the typing marker, so that quality can't regress.
+111. As the library maintainer, I want every internal module tested directly as well as through the public API, so that a failing test names the module that broke.
+112. As the library maintainer, I want opt-in live tests against my real **Account**, so that the whole library is proven against the real cloud, not only against fixtures.
+113. As the library maintainer, I want a test that fails when a GraphQL document drifts from the app's, so that the library can't silently fall behind the APK again.
+
+## Implementation Decisions
+
+- **Clean break, 0.6.0.** No shims for the 0.5.1 API. The version bump is recommended to the maintainer, never made by an agent (see CLAUDE.md). The Python floor rises to 3.12. The build backend becomes hatchling, configured only in pyproject.
+- **One client.** A single client class is the whole cloud surface. It is built with an optional HTTP session, optional saved tokens, an optional token-updated callback, a per-request timeout (default 10 s) and a connection-retry count (default 1), all keyword-only. The `api.device` / `api.user` handlers are gone.
+- **Methods take Water Heater snapshots.** Commands take the snapshot (or its id where only the id is needed), raise on failure and return nothing. Queries return models or raise. Method names follow the glossary: Maintenance Retrieval, Vacation Mode, Recirculation Schedule, Alert History, Firmware Update, Dealer Monitoring.
+- **Modules.** These are deep modules, each with a small interface:
+  - **Auth:** in-house async SRP, refresh and the account flows (ADR 0001).
+  - **Transport:** the one request path. It adds the timeout, retry, 401 refresh-and-retry, status mapping, GraphQL error check and body parsing.
+  - **GraphQL documents:** the app's operations, with their selection sets copied from APK 5.1.1. The only change is dropping fields that carry third-party secrets nothing uses (SmartThings tokens, OAuth callback values).
+  - **Models.**
+  - **Values and validation:** allowed temperatures, durations, timezones, schedule encoding and the Celsius conversion.
+  - **Alert catalogue:** code to description, for both tables.
+  - **Errors.**
+  - **Local client.**
+  - **Public package namespace.** Exactly what consumers import; `__all__` stays in sync.
+- **Auth contract.**
+  - Sign-in uses Cognito USER_SRP_AUTH with the current app client and its secret hash.
+  - Refresh uses REFRESH_TOKEN_AUTH and keeps the old refresh token when none comes back. It runs when the ID token is within 5 minutes of its `exp`, read from the JWT itself, behind one lock.
+  - The saved tokens contain the ID, access and refresh tokens, the expiry, the Cognito username needed for the secret hash, and the app client ID that issued them. Tokens from the old client refresh through the old client (ADR 0002).
+  - The token-updated callback fires after every sign-in and refresh, with a JSON-serialisable tokens value.
+- **Endpoints, copied exactly from the APK.**
+  - GraphQL goes to the AppSync URL with only the API key header.
+  - Shadow commands use PATCH on the `prod.iotapi-rinnai.us/old` thing-shadow path, with a JSON body and the ID token as Bearer.
+  - Connection and firmware status come from the shadow-by-serial GET.
+  - Firmware Update uses the app's latest-firmware POST and its firmware-trigger POST with the app's firmware API key.
+  - The user agent is `aiorinnai/<version>`.
+- **Command payloads** are the app's, one to one:
+  - **Temperature:** priority status plus the domestic temperature in °F.
+  - **Start or stop Recirculation:** the enabled flag only.
+  - **Recirculation duration:** the duration as a number plus enabled = false.
+  - **Vacation Mode on:** the holiday flag. **Off:** holiday off plus schedule enabled.
+  - **After creating a Recirculation Schedule:** schedule enabled, plus recirculation enabled when now is inside a window.
+  - **Maintenance Retrieval:** its flag.
+  - **Timezone:** a POSIX string from the app's 12-entry list.
+  - **On/off:** the operation-enabled flag, documented as unverified.
+- **Allowed values** live in one place and are exposed on the snapshot (temperature options, duration options). Anything outside them raises the validation error before any I/O. Values are never rounded or clamped silently.
+- **Models** are frozen, slotted mashumaro dataclasses. Field names mirror the cloud's names; the raw payload is kept apart from repr and equality. Typed properties apply the app's scaling exactly:
+  - flow ×0.1 gal/min
+  - combustion hours and pump hours ×100
+  - fan current ×10 mA
+  - combustion cycles as reported
+
+  Enums fall back to an explicit unknown. Recirculation Schedule days and times are parsed from, and written back to, the app's string encoding.
+- **Error tree** (the four categories in CODING_STANDARDS.md, with subclasses):
+
+  ```
+  RinnaiError
+  ├── RinnaiAuthenticationError
+  │   ├── RinnaiInvalidCredentialsError     (wrong password; expired/revoked refresh token)
+  │   ├── RinnaiAccountNotFoundError
+  │   ├── RinnaiAccountNotConfirmedError
+  │   └── RinnaiPasswordResetRequiredError
+  ├── RinnaiConnectionError                 (timeouts, network, 5xx)
+  │   └── RinnaiRateLimitError              (Cognito throttling)
+  ├── RinnaiApiError                        (GraphQL errors, other 4xx, bad/missing payload, unknown Cognito code)
+  │   └── RinnaiNotFoundError               (unknown Water Heater, missing Account record)
+  └── RinnaiValidationError(ValueError)     (bad argument, before any I/O)
+  ```
+
+  Nothing is dropped silently: no empty-value fallbacks, no suppressed exceptions (CODING_STANDARDS.md §7.3).
+- **No hidden state.** The library caches nothing between calls. Cloud lag after commands is documented for the integration to handle.
+- **Local client** is built from a host. It uses the TCP console protocol on port 9798, moved from the integration and cleaned up. It parses responses into the shared models and raises the shared errors. It needs no auth.
+- **Dependencies at runtime:** aiohttp and mashumaro only.
+- **Docs that change with the code:** the migration guide for the integration maintainer, updated in every slice; the README; CLAUDE.md, updated in the same commit as the rewrite; and the APK findings, committed as reference.
+- **Delivery:** vertical slices on `rebuild`, test-first, one Conventional Commit each, in this order:
+  1. repo cleanup and tooling
+  2. errors and transport
+  3. auth
+  4. reads and models
+  5. temperature, Recirculation, Vacation Mode, on/off, Maintenance Retrieval and timezone commands
+  6. Recirculation Schedules
+  7. Alerts
+  8. Firmware Update
+  9. Water Heater, Account and Dealer management
+  10. account flows
+  11. local client
+  12. docs, smoke script and CLAUDE.md
+
+## Testing Decisions
+
+- **What a good test is:** it drives the library only through what consumers import and checks only what they can see: return values, the exception type raised, the exact HTTP requests sent (method, URL, headers that matter, JSON body), and what the token callback received. A test never reaches into private attributes or patches internal functions, so refactors don't break tests.
+- **Full tests at three levels.** Every slice adds tests at each level it touches (CODING_STANDARDS.md §12.11).
+- **Seams:**
+  1. **The public client APIs, with only the network faked.** HTTP is faked with aioresponses for Cognito, AppSync, the shadow API and the firmware API. The local client is tested against an in-process fake TCP server on localhost. This one seam covers nearly every story.
+  2. **Each internal module, tested directly.** The modules are:
+     - the SRP maths, against fixed known-answer vectors;
+     - the secret hash and JWT expiry parsing;
+     - the error mapping for every Cognito code, HTTP status class and aiohttp exception;
+     - the allowed temperature, duration and timezone tables, and Celsius conversion;
+     - the Recirculation Schedule encoding, both ways;
+     - the Alert catalogue;
+     - every model's parsing and scaled properties;
+     - the local protocol parser.
+
+     SRP depends on a random ephemeral value, so the client accepts an optional random source for it, used only by tests. Sign-in at seam 1 is then repeatable too.
+  3. **Live, against the real cloud.** Tests marked `live` run only when `RINNAI_EMAIL` and `RINNAI_PASSWORD` are set, and never in CI. They cover sign-in on the current client, refresh, every read, Alert History, firmware status, and the commands with the cloud response checked after each. Each command is reverted afterwards: temperature back to its old value, Recirculation stopped, Vacation Mode back to its old state, and a test Recirculation Schedule created then deleted. On/off and Firmware Update are not run live unless you opt in with an extra variable each. Responses captured here replace the hand-made fixtures, scrubbed. Together with the smoke script, this is where the three unverified facts get proven.
+- **What gets tested:** every public method gets:
+  - a success test asserting the exact request the app would send;
+  - one test per error category it can raise, asserting the exact exception class;
+  - a validation test proving nothing was sent;
+  - for reads, a parse test against fixtures shaped exactly like the app's GraphQL selection sets, including an unknown extra field, an unknown enum value and a missing required field.
+
+  Token refresh gets tests for: refresh before expiry, a single refresh under concurrent calls, 401 refresh-and-retry, refresh through the old client, and the callback firing. Timeouts are tested with an injected session.
+- **No network, no credentials** in the default test suite. Live tests are opt-in, as above.
+- **Property-based tests** (Hypothesis) for the pure encoders and converters: the Recirculation Schedule round-trip, Celsius conversion, the allowed-value tables and the error mapping.
+- **Drift test:** every GraphQL document the library sends is compared with the app's document in the APK reference.
+- **Prior art:** the existing suite already mocks HTTP with aioresponses and covers retries, token handling and validation. It is a starting point for style, but it will be rewritten against the new public API, because it tests 0.5.1 internals.
+- **Gates:** strict mypy (tests included), ruff lint and format, pytest in strict mode with warnings as errors, and 100 % line and branch coverage, on Python 3.12–3.14.
+
+## Out of Scope
+
+- Updating the Home Assistant integration itself. It follows in its own repo after 0.6.0 is released, using the migration guide.
+- Other Rinnai product lines in the app: heat pump water heaters (REHP, RJHP), boilers (RCB), and the Pro / dealer dashboard (Monitor-by-Dealer as a dealer, Pro product information).
+- WiFi onboarding of a **Module** over its access point, local firmware upload, and device registration and deletion (CreateDevice / DeleteDevice).
+- The app-version gate, push notifications, carousel and troubleshooting content, and anything that needs the AES-encrypted IAM keys in the app.
+- Shadow fields the app never writes (lock, zigbee, log level). On/off is the only exception, kept for continuity.
+- Client-side caching or optimistic state.
+- Pushing the branch, opening a PR, tagging, or editing `__version__`.
+
+## Further Notes
+
+- The old app client, the `prod.iotapi-rinnai.us` host and on/off are unverified until the maintainer runs the smoke script against a real **Account**. A failure there becomes a new mistakes.md entry and a spec update, not a silent fallback.
+- The board error code table comes from the app's Pro screens. It is included only so that codes are always explained.
+- If a new APK version changes an endpoint or payload, re-decompile it, record the new version beside the facts, and update this spec.
