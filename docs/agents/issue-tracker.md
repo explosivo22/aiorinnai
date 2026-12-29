@@ -8,6 +8,7 @@ Specs and tickets for this repo live as markdown files under `docs/specs/`, comm
 - Implementation tickets are one file per ticket at `docs/specs/NNNN-<slug>/issues/NN-<slug>.md`, numbered from `01`, never a single combined tickets file
 - Triage state is recorded as a `Status:` line near the top of each spec or ticket file (see `triage-labels.md` for the role strings)
 - Comments and conversation history append to the bottom of the file under a `## Comments` heading
+- A user story is ticked off by appending ` ✅ slice N` to its line when that slice lands, with any caveat in brackets after it: `… so that X. ✅ slice 3 (except Y)`
 
 ## When a skill says "publish to the issue tracker"
 

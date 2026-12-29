@@ -92,10 +92,15 @@ Reviewed-by: John Doe
 
 ## Scope Suggestions for This Project
 
-- `api` - Changes to `aiorinnai/api.py`
-- `device` - Changes to `aiorinnai/device.py`
-- `user` - Changes to `aiorinnai/user.py`
-- `types` - Changes to type definitions
-- `errors` - Changes to error handling
-- `deps` - Dependency updates
+Scopes name the module changed, from the module list in spec 0001 (`docs/specs/0001-ground-up-rebuild.md`):
+
+- `auth` - Cognito sign-in, refresh and the account flows
+- `transport` - the one request path: timeout, retry, status mapping, GraphQL error check
+- `graphql` - the app's GraphQL documents
+- `models` - Water Heater, Account and other snapshots
+- `values` - allowed values, validation, schedule encoding, Celsius conversion
+- `alerts` - the Alert catalogue
+- `errors` - the error tree
+- `local` - the local network client
+- `deps` - dependency updates
 - `ci` - CI/CD configuration changes
