@@ -225,7 +225,8 @@ class ModuleStatus(_Model):
     raw: dict[str, Any] = field(
         default_factory=dict, repr=False, compare=False, metadata=_RAW
     )
-    """The response as the cloud sent it, for diagnostics."""
+    """The response as the cloud sent it, for diagnostics; empty when the
+    read was refused, which the app, and so the library, takes as offline."""
 
     @classmethod
     @override
@@ -243,6 +244,15 @@ class ModuleStatus(_Model):
         if self.module_model is not None and "RWM200" in self.module_model.upper():
             return ModuleModel.RWM200
         return ModuleModel.CONTROL_R
+
+
+def _module_status(value: object) -> ModuleStatus:
+    """Take the client's `ModuleStatus` as it is, or read one from its response."""
+    if isinstance(value, ModuleStatus):
+        return value
+    if not isinstance(value, dict):
+        raise ValueError("not a Module status")  # noqa: TRY004  # mashumaro wants ValueError
+    return ModuleStatus.from_dict(value)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -274,7 +284,7 @@ class WaterHeater(_Model):
     """What the Water Heater last reported; None while it has reported nothing."""
     shadow: WaterHeaterShadow | None = None
     """The state the cloud holds for it; None while it holds none."""
-    module: ModuleStatus
+    module: ModuleStatus = field(metadata={"deserialize": _module_status})
     """The Module's connection and firmware."""
     raw: dict[str, Any] = field(
         default_factory=dict, repr=False, compare=False, metadata=_RAW

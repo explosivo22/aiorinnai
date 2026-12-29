@@ -410,3 +410,19 @@ def test_every_sensitive_key_is_a_field_the_cloud_sends() -> None:
     fields = set(" ".join(documents).split()) | set(fixture("shadow_serial"))
 
     assert fields >= SENSITIVE_KEYS
+
+
+@pytest.mark.parametrize("status", [["connected"], None, "online"])
+def test_a_module_status_that_is_not_an_object_is_an_api_error(
+    status: object,
+) -> None:
+    with pytest.raises(RinnaiApiError):
+        parse(WaterHeater, {**record(), "module": status}, "a Water Heater")
+
+
+def test_a_ready_module_status_is_taken_as_it_is() -> None:
+    offline = ModuleStatus(connected=False)
+
+    water_heater = parse(WaterHeater, {**record(), "module": offline}, "a heater")
+
+    assert water_heater.module is offline

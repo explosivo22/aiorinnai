@@ -231,7 +231,7 @@ async def test_a_401_refreshes_once_and_retries_with_the_new_token(
     assert len(reported) == 1
 
 
-async def test_a_second_401_raises_the_authentication_error(
+async def test_a_second_401_means_offline_as_in_the_app(
     mock: aioresponses, session: aiohttp.ClientSession
 ) -> None:
     mock.post(APPSYNC, payload=fixture("GetDevice"))
@@ -239,9 +239,9 @@ async def test_a_second_401_raises_the_authentication_error(
     mock.post(COGNITO, payload=refreshed())
     client = aiorinnai.RinnaiClient(session=session, tokens=saved_tokens())
 
-    with pytest.raises(aiorinnai.RinnaiAuthenticationError):
-        await client.get_water_heater(HEATER_ID)
+    heater = await client.get_water_heater(HEATER_ID)
 
+    assert not heater.module.online
     assert len(bearers(mock)) == 2
     assert len(refreshes(mock)) == 1
 
@@ -253,13 +253,19 @@ async def test_no_secret_reaches_the_log_or_an_error_on_a_read(
 ) -> None:
     caplog.set_level(logging.DEBUG, logger="aiorinnai")
     tokens = saved_tokens()
-    mock.post(APPSYNC, payload=fixture("GetDevice"))
+    mock.post(APPSYNC, payload=fixture("GetDevice"), repeat=True)
     mock.get(STATUS_URL, status=401, repeat=True)
     mock.post(COGNITO, payload=refreshed(refresh_token=True))
     client = aiorinnai.RinnaiClient(session=session, tokens=tokens)
+    mock.post(
+        COGNITO,
+        status=400,
+        body=json.dumps({"__type": "NotAuthorizedException", "message": "Revoked"}),
+    )
 
-    with pytest.raises(aiorinnai.RinnaiAuthenticationError) as rejected:
-        await client.get_water_heater(HEATER_ID)
+    await client.get_water_heater(HEATER_ID)  # 401, refresh, 401: offline
+    with pytest.raises(aiorinnai.RinnaiInvalidCredentialsError) as rejected:
+        await client.get_water_heater(HEATER_ID)  # 401, refresh revoked
 
     current = client.tokens
     assert current is not None

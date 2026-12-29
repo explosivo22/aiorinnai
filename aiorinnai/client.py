@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import TYPE_CHECKING, Self, override
 from urllib.parse import quote
 
@@ -19,7 +20,7 @@ from aiorinnai.errors import (
     RinnaiValidationError,
 )
 from aiorinnai.graphql import DEVICE_BY_USER, GET_DEVICE, GET_USER_BY_EMAIL
-from aiorinnai.models import Account, WaterHeater, parse
+from aiorinnai.models import Account, ModuleStatus, WaterHeater, parse
 from aiorinnai.transport import Transport
 
 if TYPE_CHECKING:
@@ -31,6 +32,8 @@ if TYPE_CHECKING:
     from aiorinnai.auth import Tokens, TokensCallback
     from aiorinnai.srp import RandomBytes
     from aiorinnai.transport import JSONObject
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class RinnaiClient:
@@ -176,8 +179,9 @@ class RinnaiClient:
         """Fetch every Water Heater of the Account, for one coordinator poll.
 
         Lists them with the app's ``DeviceByUser``, following every page,
-        then reads each as `get_water_heater` does, all at once. A failure
-        to read any of them fails the whole call.
+        then reads each as `get_water_heater` does, all at once. A Module
+        read the cloud refuses means that Water Heater is offline, as in the
+        app; any other failure to read one fails the whole call.
 
         Raises:
             RinnaiNotFoundError: The cloud has no record of the Account, or of
@@ -215,7 +219,9 @@ class RinnaiClient:
 
         Reads the Water Heater with the app's ``GetDevice``, then its Module's
         connection with the app's shadow-by-serial read, which carries the ID
-        token.
+        token. As in the app, a Module read answered with any HTTP error
+        status means the Module is offline: ``module.online`` is False and
+        ``module.raw`` is empty.
 
         Args:
             water_heater_id: The Water Heater's ``id``, as `WaterHeater.id`
@@ -241,12 +247,28 @@ class RinnaiClient:
             raise RinnaiApiError(
                 "Rinnai cloud sent a Water Heater that is not an object"
             )
-        status = await self._transport.request_json(
-            "GET",
-            f"{SHADOW_API_URL}/shadow/serial/{quote(water_heater_id, safe='')}",
-            tokens=self._auth,
-        )
+        status = await self._module_status(water_heater_id)
         return parse(WaterHeater, {**record, "module": status}, "a Water Heater")
+
+    async def _module_status(self, water_heater_id: str) -> ModuleStatus:
+        """Read a Module's connection with the app's shadow-by-serial read.
+
+        As in the app, any refusal (an HTTP status of 400 or above, after the
+        one refresh and retry a 401 gets) means the Module is not connected
+        (apk-5.1.1.md §2.2: "Any non-200 status means not connected"). A
+        timeout or network failure carries no status, so it still raises.
+        """
+        try:
+            status = await self._transport.request_json(
+                "GET",
+                f"{SHADOW_API_URL}/shadow/serial/{quote(water_heater_id, safe='')}",
+                tokens=self._auth,
+                error_body=_module_refused,
+            )
+        except _ModuleRefusedError as refused:
+            _LOGGER.debug("The Module read answered HTTP %s: offline", refused.status)
+            return ModuleStatus(connected=False)
+        return parse(ModuleStatus, status, "a Module status")
 
     async def _items(
         self,
@@ -304,6 +326,19 @@ class RinnaiClient:
         traceback: TracebackType | None,
     ) -> None:
         await self.close()
+
+
+class _ModuleRefusedError(RinnaiError):
+    """The Module read was refused: offline. Never leaves this module."""
+
+    def __init__(self, status: int) -> None:
+        super().__init__(f"The Module read answered HTTP {status}")
+        self.status = status
+
+
+def _module_refused(status: int, _body: bytes) -> RinnaiError:
+    """Map every refusal of the Module read to "offline", as the app does."""
+    return _ModuleRefusedError(status)
 
 
 def _one_error(failures: ExceptionGroup[Exception]) -> Exception:

@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
+import aiohttp
 import pytest
 from aioresponses import CallbackResult
 from yarl import URL
@@ -21,7 +22,6 @@ from tests.tokens import saved_tokens
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    import aiohttp
     from aioresponses import aioresponses
 
     from aiorinnai.transport import JSONObject
@@ -258,25 +258,30 @@ async def test_an_unreadable_module_status_raises_the_api_error(
         await client(session).get_water_heater(HEATER_ID)
 
 
-@pytest.mark.parametrize(
-    ("status", "error"),
-    [
-        (500, aiorinnai.RinnaiConnectionError),
-        (429, aiorinnai.RinnaiRateLimitError),
-        (404, aiorinnai.RinnaiApiError),
-        (403, aiorinnai.RinnaiAuthenticationError),
-    ],
-)
-async def test_a_module_status_refused_raises_by_its_status(
-    mock: aioresponses,
-    session: aiohttp.ClientSession,
-    status: int,
-    error: type[aiorinnai.RinnaiError],
+@pytest.mark.parametrize("status", [400, 403, 404, 429, 500, 503])
+async def test_a_refused_module_read_means_offline_as_in_the_app(
+    mock: aioresponses, session: aiohttp.ClientSession, status: int
+) -> None:
+    """apk-5.1.1.md §2.2: "Any non-200 status means not connected"."""
+    mock.post(APPSYNC, payload=fixture("GetDevice"))
+    mock.get(STATUS_URL, status=status, body='{"message": "Not here"}')
+
+    heater = await client(session).get_water_heater(HEATER_ID)
+
+    assert not heater.module.online
+    assert heater.module == aiorinnai.ModuleStatus(connected=False)
+    assert heater.module.raw == {}
+    assert heater.info is not None  # the rest of the Water Heater still reads
+    assert len(bearer(mock, STATUS_URL)) == 1  # refused, not retried
+
+
+async def test_a_module_read_that_cannot_connect_still_raises(
+    mock: aioresponses, session: aiohttp.ClientSession
 ) -> None:
     mock.post(APPSYNC, payload=fixture("GetDevice"))
-    mock.get(STATUS_URL, status=status)
+    mock.get(STATUS_URL, exception=TimeoutError(), repeat=True)
 
-    with pytest.raises(error):
+    with pytest.raises(aiorinnai.RinnaiConnectionError):
         await client(session).get_water_heater(HEATER_ID)
 
 
@@ -292,12 +297,14 @@ def cloud(
     *,
     pages: int = 1,
     refused: Mapping[str, int] | None = None,
+    unreachable: frozenset[str] = frozenset(),
 ) -> None:
     """Fake the Account's cloud: its record, its heaters and their Modules.
 
     DeviceByUser answers in ``pages`` pages. GetDevice answers by id, so
     concurrent reads get the right record in any order. The Module read of
-    each heater in ``refused`` answers with that HTTP status.
+    each heater in ``refused`` answers with that HTTP status, and that of
+    each heater in ``unreachable`` cannot connect.
     """
     listed = fixture("DeviceByUser")["data"]["deviceByUser"]["items"][0]
     items = [{**listed, "id": heater_id} for heater_id in heater_ids]
@@ -321,7 +328,9 @@ def cloud(
     mock.post(APPSYNC, callback=respond, repeat=True)
     for heater_id in heater_ids:
         url = f"{SHADOW_API}/shadow/serial/{heater_id}"
-        if refused and heater_id in refused:
+        if heater_id in unreachable:
+            mock.get(url, exception=aiohttp.ClientConnectionError(), repeat=True)
+        elif refused and heater_id in refused:
             mock.get(url, status=refused[heater_id])
         else:
             status = {**fixture("shadow_serial"), "thingName": f"thing-{heater_id}"}
@@ -371,10 +380,23 @@ async def test_a_listed_water_heater_without_an_id_raises_the_api_error(
         await client(session).get_water_heaters()
 
 
-async def test_one_failing_water_heater_raises_one_library_error(
+async def test_one_offline_water_heater_leaves_the_others_online(
     mock: aioresponses, session: aiohttp.ClientSession
 ) -> None:
-    cloud(mock, ["H1", "H2"], refused={"H2": 503})
+    cloud(mock, ["H1", "H2"], refused={"H2": 404})
+
+    heaters = await client(session).get_water_heaters()
+
+    assert [(heater.id, heater.module.online) for heater in heaters] == [
+        ("H1", True),
+        ("H2", False),
+    ]
+
+
+async def test_one_unreachable_water_heater_raises_one_library_error(
+    mock: aioresponses, session: aiohttp.ClientSession
+) -> None:
+    cloud(mock, ["H1", "H2"], unreachable=frozenset({"H2"}))
 
     with pytest.raises(aiorinnai.RinnaiConnectionError):
         await client(session).get_water_heaters()
