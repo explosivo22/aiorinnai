@@ -59,11 +59,18 @@ def test_a_broken_message_fails_with_its_reason(
     assert reason in result.stderr
 
 
-def test_an_unlisted_scope_warns_but_passes(tmp_path: Path) -> None:
-    result = check(tmp_path, "docs(reference): shorten the API keys\n")
+def test_an_unlisted_scope_fails(tmp_path: Path) -> None:
+    result = check(tmp_path, "docs(readme): shorten the API keys\n")
 
-    assert result.returncode == 0
-    assert "scope 'reference'" in result.stderr
+    assert result.returncode == 1
+    assert "scope 'readme'" in result.stderr
+
+
+@pytest.mark.parametrize("scope", ["client", "reference", "ci"])
+def test_a_listed_scope_passes(tmp_path: Path, scope: str) -> None:
+    result = check(tmp_path, f"docs({scope}): shorten the API keys\n")
+
+    assert result.returncode == 0, result.stderr
 
 
 def test_a_long_subject_warns_but_passes(tmp_path: Path) -> None:

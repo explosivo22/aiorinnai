@@ -3,10 +3,10 @@
 #
 # Usage: scripts/check-commit-msg MESSAGE_FILE   (the commit-msg hook passes it)
 #
-# Fails on what the instructions require: a known type, then a description
-# that does not end in a period. Warns, without failing, on what they only
-# suggest: a scope outside their scope list, or a subject over 50 characters. Merge, revert and fixup/squash/
-# amend subjects that git writes itself are let through.
+# Fails on what the instructions require: a known type, a scope from their
+# scope list, and a description that does not end in a period. Warns, without
+# failing, on a subject over 50 characters, which they only suggest. Merge,
+# revert and fixup/squash/amend subjects that git writes itself are let through.
 set -u
 
 [ $# -eq 1 ] || {
@@ -38,7 +38,8 @@ if [ -n "$scope" ]; then
     # shellcheck disable=SC2016 # the backticks are literal Markdown, not a command
     sed -n '/^## Scope Suggestions/,$ s/^- `\([a-z]*\)` - .*/\1/p' "$instructions" |
         grep -qx "$scope" ||
-        echo "check-commit-msg: warning: scope '$scope' is not in the scope list" >&2
+        fail "scope '$scope' is not in the scope list"
+
 fi
 
 case $subject in

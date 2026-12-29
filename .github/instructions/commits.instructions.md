@@ -92,15 +92,17 @@ Reviewed-by: John Doe
 
 ## Scope Suggestions for This Project
 
-Scopes name the module changed, from the module list in spec 0001 (`docs/specs/0001-ground-up-rebuild.md`):
+Scopes name the module changed, from the module list in spec 0001 (`docs/specs/0001-ground-up-rebuild.md`). `scripts/check-commit-msg` rejects any scope not listed here; add a bullet to add a scope:
 
 - `auth` - Cognito sign-in, refresh and the account flows
 - `transport` - the one request path: timeout, retry, status mapping, GraphQL error check
+- `client` - RinnaiClient and its reads and commands
 - `graphql` - the app's GraphQL documents
 - `models` - Water Heater, Account and other snapshots
 - `values` - allowed values, validation, schedule encoding, Celsius conversion
 - `alerts` - the Alert catalogue
 - `errors` - the error tree
 - `local` - the local network client
+- `reference` - the APK findings and app operations in `docs/reference/`
 - `deps` - dependency updates
 - `ci` - CI/CD configuration changes
