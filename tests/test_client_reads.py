@@ -6,6 +6,7 @@ shaped like the app's selection sets.
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING
 
 import pytest
@@ -181,6 +182,8 @@ async def test_get_water_heater_reads_the_heater_and_its_module_as_the_app_does(
         {"query": graphql.GET_DEVICE, "variables": {"id": HEATER_ID}}
     ]
     assert bearer(mock, STATUS_URL) == [f"Bearer {tokens['id_token']}"]
+    (module_read,) = mock.requests[("GET", URL(STATUS_URL))]
+    assert "x-api-key" not in module_read.kwargs["headers"]  # the app sends none
     assert (heater.id, heater.thing_name, heater.device_name) == (
         HEATER_ID,
         HEATER_ID,
@@ -195,9 +198,30 @@ async def test_an_unknown_water_heater_raises_not_found(
 ) -> None:
     mock.post(APPSYNC, payload={"data": {"getDevice": None}})
 
-    with pytest.raises(aiorinnai.RinnaiNotFoundError):
+    with pytest.raises(aiorinnai.RinnaiNotFoundError) as raised:
         await client(session).get_water_heater("NOPE")
     assert bearer(mock, f"{SHADOW_API}/shadow/serial/NOPE") == []
+    assert "NOPE" not in str(raised.value)  # a serial is personal data (§10.2)
+
+
+async def test_an_empty_water_heater_id_is_refused_before_anything_is_sent(
+    mock: aioresponses, session: aiohttp.ClientSession
+) -> None:
+    with pytest.raises(aiorinnai.RinnaiValidationError):
+        await client(session).get_water_heater("")
+
+    assert mock.requests == {}
+
+
+async def test_the_water_heater_id_is_escaped_in_the_module_path(
+    mock: aioresponses, session: aiohttp.ClientSession
+) -> None:
+    mock.post(APPSYNC, payload=fixture("GetDevice"))
+    mock.get(f"{SHADOW_API}/shadow/serial/A%2FB%3F", payload=fixture("shadow_serial"))
+
+    await client(session).get_water_heater("A/B?")
+
+    assert len(bearer(mock, f"{SHADOW_API}/shadow/serial/A%2FB%3F")) == 1
 
 
 @pytest.mark.parametrize(
@@ -354,3 +378,37 @@ async def test_one_failing_water_heater_raises_one_library_error(
 
     with pytest.raises(aiorinnai.RinnaiConnectionError):
         await client(session).get_water_heaters()
+
+
+async def test_a_listed_water_heater_the_cloud_no_longer_knows_raises_not_found(
+    mock: aioresponses, session: aiohttp.ClientSession
+) -> None:
+    listed = fixture("DeviceByUser")
+    mock.post(APPSYNC, payload=fixture("GetUserByEmail"))
+    mock.post(APPSYNC, payload=listed)
+    mock.post(APPSYNC, payload={"data": {"getDevice": None}})
+
+    with pytest.raises(aiorinnai.RinnaiNotFoundError):
+        await client(session).get_water_heaters()
+
+
+async def test_cancelling_get_water_heaters_cancels_its_reads(
+    mock: aioresponses, session: aiohttp.ClientSession
+) -> None:
+    reading = asyncio.Event()
+
+    async def hang(_url: URL, **_kwargs: object) -> CallbackResult:
+        reading.set()
+        await asyncio.sleep(10)
+        return CallbackResult(payload=fixture("GetDevice"))
+
+    mock.post(APPSYNC, payload=fixture("GetUserByEmail"))
+    mock.post(APPSYNC, payload=fixture("DeviceByUser"))
+    mock.post(APPSYNC, callback=hang)
+    poll = asyncio.create_task(client(session).get_water_heaters())
+    await reading.wait()  # the heater read is in flight, inside the TaskGroup
+
+    poll.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await poll

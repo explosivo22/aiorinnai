@@ -68,13 +68,13 @@ These tokens keep refreshing through the old client. The next `sign_in` (a reaut
 
 ### Reading state
 
-Every read returns a typed, frozen snapshot instead of a dict, and raises instead of returning `None` or `{}`. Snapshots compare by value, so the coordinator can skip an update when `new == old`.
+Every read returns a typed, frozen snapshot instead of a dict, and raises instead of returning `None` or `{}`. Snapshots compare by value, so the coordinator can skip an update when `new == old`. `raw` takes no part in that comparison: while the integration reads anything from `raw` (see below), compare `raw` too, or that value goes stale.
 
 | 0.5.1 | 0.6.0 |
 |---|---|
 | `await api.user.get_info()`, the Account with `devices.items` nested, or `None` | `await client.get_account()`, an `Account` (`id`, `email`, `name`, `firstname`, `lastname`, `roles`); `await client.get_water_heaters()` for the heaters. An Account with no record raises `RinnaiNotFoundError`. |
 | `user_info["devices"]["items"]` | `await client.get_water_heaters()`: a `list[WaterHeater]`, every page followed. It runs the app's `GetUserByEmail`, `DeviceByUser`, then `GetDevice` and the Module read for each heater at once, so each snapshot is complete. One coordinator poll is this one call. |
-| `await api.device.get_info(device_id)`, the raw response, or `{}` | `await client.get_water_heater(water_heater_id)`, a `WaterHeater`. An unknown id raises `RinnaiNotFoundError`. |
+| `await api.device.get_info(device_id)`, the raw response, or `{}` | `await client.get_water_heater(water_heater_id)`, a `WaterHeater`. An unknown id raises `RinnaiNotFoundError`; an empty one raises `RinnaiValidationError` before anything is sent. |
 | `device_info["data"]["getDevice"]` | the `WaterHeater` itself; its `raw` is that dict, unchanged |
 | `ShadowData`, `DeviceInfo`, `UserInfo` (`TypedDict`s), `User` | gone: `WaterHeaterShadow`, `WaterHeaterInfo`, `WaterHeater`, `Account` |
 
@@ -85,7 +85,7 @@ The integration's device properties map to these fields. `info` and `shadow` are
 | Integration property (0.5.1 path) | 0.6.0 |
 |---|---|
 | `device_name`, `model`, `thing_name`, `user_uuid` | `water_heater.device_name`, `.model`, `.thing_name`, `.user_uuid` |
-| `firmware_version` | `water_heater.info.firmware_version` (the heater's); `water_heater.module.module_firmware_version` (the Module's) |
+| `firmware_version` (`getDevice.firmware`) | `water_heater.firmware`; the heater's own firmware is `water_heater.info.firmware_version`, the Module's `water_heater.module.module_firmware_version` |
 | `serial_number` (`info.serial_id`) | `water_heater.info.serial_id`; the heater's own serial is `water_heater.shadow.heater_serial_number` |
 | `current_temperature` (`info.domestic_temperature`) | `water_heater.info.domestic_temperature` |
 | `target_temperature` (`shadow.set_domestic_temperature`) | `water_heater.shadow.set_domestic_temperature` |

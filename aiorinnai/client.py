@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from typing import TYPE_CHECKING, Self, override
+from urllib.parse import quote
 
 from aiorinnai.auth import Auth, parse_tokens
 from aiorinnai.const import (
@@ -190,17 +191,17 @@ class RinnaiClient:
         listed = await self._items(
             DEVICE_BY_USER, {"user_uuid": account.id}, "deviceByUser", "Water Heaters"
         )
-        heater_ids: list[str] = []
+        water_heater_ids: list[str] = []
         for item in listed:
-            heater_id = item.get("id")
-            if not isinstance(heater_id, str) or not heater_id:
+            water_heater_id = item.get("id")
+            if not isinstance(water_heater_id, str) or not water_heater_id:
                 raise RinnaiApiError("Rinnai cloud listed a Water Heater with no id")
-            heater_ids.append(heater_id)
+            water_heater_ids.append(water_heater_id)
         try:
             async with asyncio.TaskGroup() as group:
                 reads = [
-                    group.create_task(self.get_water_heater(heater_id))
-                    for heater_id in heater_ids
+                    group.create_task(self.get_water_heater(water_heater_id))
+                    for water_heater_id in water_heater_ids
                 ]
         except ExceptionGroup as failures:
             failure = _one_error(failures)
@@ -216,29 +217,36 @@ class RinnaiClient:
         connection with the app's shadow-by-serial read, which carries the ID
         token.
 
+        Args:
+            water_heater_id: The Water Heater's ``id``, as `WaterHeater.id`
+                gives it.
+
         Raises:
+            RinnaiValidationError: ``water_heater_id`` is empty; nothing was
+                sent.
             RinnaiNotFoundError: The cloud knows no Water Heater with this id.
             RinnaiAuthenticationError: The tokens were refused; sign in again.
             RinnaiConnectionError: The Rinnai cloud could not be reached.
             RinnaiApiError: The cloud sent GraphQL errors or a response the
                 library cannot read.
         """
+        if not water_heater_id:
+            raise RinnaiValidationError("A Water Heater id is needed")
         data = await self._transport.graphql(GET_DEVICE, {"id": water_heater_id})
-        device: object = data.get("getDevice")
-        if device is None:
-            raise RinnaiNotFoundError(
-                f"Rinnai cloud has no Water Heater {water_heater_id}"
-            )
-        if not isinstance(device, dict):
+        record: object = data.get("getDevice")
+        if record is None:
+            # No id in the message: it is the serial, which is personal data.
+            raise RinnaiNotFoundError("Rinnai cloud has no such Water Heater")
+        if not isinstance(record, dict):
             raise RinnaiApiError(
                 "Rinnai cloud sent a Water Heater that is not an object"
             )
         status = await self._transport.request_json(
             "GET",
-            f"{SHADOW_API_URL}/shadow/serial/{water_heater_id}",
+            f"{SHADOW_API_URL}/shadow/serial/{quote(water_heater_id, safe='')}",
             tokens=self._auth,
         )
-        return parse(WaterHeater, {**device, "module": status}, "a Water Heater")
+        return parse(WaterHeater, {**record, "module": status}, "a Water Heater")
 
     async def _items(
         self,
@@ -302,9 +310,10 @@ def _one_error(failures: ExceptionGroup[Exception]) -> Exception:
     """Return the one error a public method raises for a failed task group.
 
     Every task raises only library errors, so the first stands for the group
-    (§8.5.3). Anything else is a bug, and the whole group is returned so that
-    nothing is hidden.
+    (§8.5.3). Any other error is a bug: it is returned instead, alone, so
+    that it is neither hidden behind a library error nor wrapped in a group.
     """
-    if all(isinstance(error, RinnaiError) for error in failures.exceptions):
-        return failures.exceptions[0]
-    return failures
+    for error in failures.exceptions:
+        if not isinstance(error, RinnaiError):
+            return error
+    return failures.exceptions[0]

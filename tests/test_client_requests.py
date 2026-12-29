@@ -19,12 +19,13 @@ from yarl import URL
 import aiorinnai
 from tests.fixtures import fixture
 from tests.responses import slow
-from tests.test_auth import SECRET_HASH_ACCOUNT_ID, refreshed
 from tests.tokens import (
     CURRENT_CLIENT_ID,
     LEGACY_CLIENT_ID,
+    SECRET_HASH_ACCOUNT_ID,
     claims,
     jwt,
+    refreshed,
     saved_tokens,
 )
 
@@ -318,6 +319,21 @@ async def test_a_failed_connection_is_retried_once(
 
     assert account.email == "someone@example.com"
     assert len(mock.requests[("POST", URL(APPSYNC))]) == 2
+
+
+async def test_a_module_read_that_fails_to_connect_is_retried_once(
+    mock: aioresponses, session: aiohttp.ClientSession
+) -> None:
+    mock.post(APPSYNC, payload=fixture("GetDevice"))
+    mock.get(STATUS_URL, exception=aiohttp.ClientConnectionError())
+    mock.get(STATUS_URL, payload=fixture("shadow_serial"))
+
+    heater = await aiorinnai.RinnaiClient(
+        session=session, tokens=saved_tokens()
+    ).get_water_heater(HEATER_ID)
+
+    assert heater.module.online
+    assert len(bearers(mock)) == 2
 
 
 @pytest.mark.parametrize(

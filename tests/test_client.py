@@ -68,8 +68,7 @@ def test_one_error_stands_for_a_group_of_library_errors() -> None:
 
 
 def test_one_error_hides_no_bug_among_library_errors() -> None:
-    group = ExceptionGroup(
-        "reads", [aiorinnai.RinnaiConnectionError("outage"), KeyError("bug")]
-    )
+    bug = KeyError("bug")
+    group = ExceptionGroup("reads", [aiorinnai.RinnaiConnectionError("outage"), bug])
 
-    assert _one_error(group) is group
+    assert _one_error(group) is bug

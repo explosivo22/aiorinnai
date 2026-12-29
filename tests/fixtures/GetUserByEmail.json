@@ -16,7 +16,7 @@
           "state": "IL",
           "street": "1 Main St",
           "zip": "62701",
-          "company": null,
+          "company": "Test Plumbing Co",
           "username": "someone@example.com",
           "firstname": "Test",
           "lastname": "Person",
@@ -27,8 +27,8 @@
           "terms_accepted_at": "2024-01-02T03:04:05.000Z",
           "terms_email_sent_at": null,
           "terms_token": null,
-          "io_company_guid": null,
-          "io_user_id": null,
+          "io_company_guid": "io-company-4242",
+          "io_user_id": "io-user-4242",
           "roles": [
             "EndUser"
           ],

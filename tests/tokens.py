@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from aiorinnai import Tokens
+    from aiorinnai.transport import JSONObject
 
 CURRENT_CLIENT_ID = "42iagb39nn9vukjmphb9tda8g8"
 LEGACY_CLIENT_ID = "5ghq3i6k4p9s7dfu34ckmec91"
@@ -68,3 +69,17 @@ def saved_tokens(
         "username": ACCOUNT_ID,
         "client_id": client_id,
     }
+
+
+# The secret hash for the test Account's username and the current app client.
+SECRET_HASH_ACCOUNT_ID = "6MF99IS9H0sagtzfcVDKJFNGK8KrkjkVA+v/XG4yuNs="  # noqa: S105  # a known answer
+
+
+def refreshed(*, name: str = "refreshed", refresh_token: bool = False) -> JSONObject:
+    result: JSONObject = {
+        "IdToken": id_token(name=name),
+        "AccessToken": f"access-{name}",
+    }
+    if refresh_token:
+        result["RefreshToken"] = f"refresh-{name}"
+    return {"AuthenticationResult": result}

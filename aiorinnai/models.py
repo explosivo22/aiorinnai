@@ -11,6 +11,7 @@ coerced, so bad data raises instead of turning into wrong state (story 47).
 
 from __future__ import annotations
 
+import functools
 import logging
 import re
 from dataclasses import dataclass, field
@@ -25,7 +26,7 @@ from aiorinnai.errors import RinnaiApiError
 
 _LOGGER = logging.getLogger(__name__)
 
-_INTEGER: Final = re.compile(r"-?\d+")
+_INTEGER: Final = re.compile(r"-?[0-9]+")  # ASCII only: \d takes any script's digits
 
 
 def _strict_int(value: object) -> int:
@@ -71,6 +72,7 @@ SENSITIVE_KEYS: Final = frozenset(
         # Who and where: the Account's identity, address and location.
         "address",
         "city",
+        "company",
         "dealer_user_email",
         "email",
         "firstname",
@@ -93,6 +95,9 @@ SENSITIVE_KEYS: Final = frozenset(
         "gateway_dsn",
         "heater_serial_number",
         "id",
+        "io_company_guid",
+        "io_user_id",
+        "key",
         "principalIdentifier",
         "serial",
         "serial_id",
@@ -137,8 +142,31 @@ class AccountRole(StrEnum):
     @classmethod
     @override
     def _missing_(cls, value: object) -> AccountRole:
-        _LOGGER.debug("Unknown Account role %r", value)
+        _log_unknown_role(repr(value))
         return cls.UNKNOWN
+
+
+@functools.cache
+def _log_unknown_role(value: str) -> None:
+    """Log an unknown role once, not on every poll (§6.4.2)."""
+    _LOGGER.debug("Unknown Account role %s", value)
+
+
+def _roles(value: object) -> tuple[AccountRole, ...]:
+    """Read ``roles``, a list of role names; mashumaro handles null itself.
+
+    mashumaro would iterate a string character by character, and turn any
+    item into a role; refuse both, so bad data raises (story 47).
+    """
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        raise ValueError("not a list of role names")
+    return tuple(AccountRole(item) for item in value)
+
+
+def _require_text(*values: str) -> None:
+    """Refuse an empty id or thing name: the library cannot use one (§7.3.4)."""
+    if not all(values):
+        raise ValueError("an id the library needs is empty")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -151,7 +179,9 @@ class Account(_Model):
     name: str | None = None
     firstname: str | None = None
     lastname: str | None = None
-    roles: tuple[AccountRole, ...] | None = None
+    roles: tuple[AccountRole, ...] | None = field(
+        default=None, metadata={"deserialize": _roles}
+    )
     raw: dict[str, Any] = field(
         default_factory=dict, repr=False, compare=False, metadata=_RAW
     )
@@ -161,6 +191,12 @@ class Account(_Model):
     @override
     def __pre_deserialize__(cls, d: dict[Any, Any]) -> dict[Any, Any]:
         return {**d, "raw": d}
+
+    @classmethod
+    @override
+    def __post_deserialize__(cls, obj: Account) -> Account:
+        _require_text(obj.id)
+        return obj
 
 
 class ModuleModel(StrEnum):
@@ -251,6 +287,12 @@ class WaterHeater(_Model):
         # The client adds the Module's status under "module", which no
         # GraphQL response can hold: the document selects no such field.
         return {**d, "raw": {key: value for key, value in d.items() if key != "module"}}
+
+    @classmethod
+    @override
+    def __post_deserialize__(cls, obj: WaterHeater) -> WaterHeater:
+        _require_text(obj.id, obj.thing_name)
+        return obj
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

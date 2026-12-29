@@ -15,7 +15,7 @@
       "dsn": "AC000W000000001",
       "user_uuid": "6c1b7a2e-1f0d-4b8e-9a3c-5d2e7f8a9b0c",
       "connected_at": "2026-12-29T11:00:00.000Z",
-      "key": null,
+      "key": "device-key-4242",
       "lat": 39.78,
       "lng": -89.65,
       "address": "1 Main St, Springfield, IL",
@@ -36,7 +36,7 @@
         "state": "IL",
         "street": "1 Main St",
         "zip": "62701",
-        "company": null,
+        "company": "Test Plumbing Co",
         "username": "someone@example.com",
         "firstname": "Test",
         "lastname": "Person",
@@ -47,8 +47,8 @@
         "terms_accepted_at": "2024-01-02T03:04:05.000Z",
         "terms_email_sent_at": null,
         "terms_token": null,
-        "io_company_guid": null,
-        "io_user_id": null,
+        "io_company_guid": "io-company-4242",
+        "io_user_id": "io-user-4242",
         "roles": [
           "EndUser"
         ],

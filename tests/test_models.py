@@ -189,6 +189,20 @@ def test_a_flag_that_is_not_a_boolean_is_an_api_error(value: object) -> None:
         heater(device)
 
 
+@pytest.mark.parametrize("empty", ["id", "thing_name"])
+def test_an_empty_id_or_thing_name_is_an_api_error(empty: str) -> None:
+    device = record()
+    device[empty] = ""
+
+    with pytest.raises(RinnaiApiError):
+        heater(device)
+
+
+def test_only_ascii_digits_are_a_number() -> None:
+    with pytest.raises(RinnaiApiError):
+        with_info(domestic_temperature="\u0661\u0662\u0660")  # Arabic-Indic 120
+
+
 @pytest.mark.parametrize("missing", ["id", "thing_name"])
 def test_a_record_without_what_the_library_needs_is_an_api_error(
     missing: str,
@@ -308,6 +322,27 @@ def test_null_roles_are_none() -> None:
     assert account(roles=None).roles is None
 
 
+@pytest.mark.parametrize(
+    "roles", ["EndUser", {"role": "EndUser"}, ["EndUser", 5], [None]]
+)
+def test_roles_that_are_not_a_list_of_names_are_an_api_error(roles: object) -> None:
+    with pytest.raises(RinnaiApiError):
+        account(roles=roles)
+
+
+def test_an_unknown_role_is_logged_once(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.DEBUG, logger="aiorinnai"):
+        account(roles=["Pilot"])
+        account(roles=["Pilot"])
+
+    assert caplog.text.count("Pilot") == 1
+
+
+def test_an_empty_account_id_is_an_api_error() -> None:
+    with pytest.raises(RinnaiApiError):
+        account(id="")
+
+
 # Every personal value in the fixtures: what diagnostics must not show.
 PERSONAL = {
     "someone@example.com",
@@ -330,6 +365,10 @@ PERSONAL = {
     "198.51.100.7",
     "00:00:5e:00:53:01",
     "1d2e3f40-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+    "Test Plumbing Co",
+    "io-user-4242",
+    "io-company-4242",
+    "device-key-4242",
 }
 
 

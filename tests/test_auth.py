@@ -23,8 +23,9 @@ from tests.tokens import (
     ACCOUNT_ID,
     CURRENT_CLIENT_ID,
     LEGACY_CLIENT_ID,
-    id_token,
+    SECRET_HASH_ACCOUNT_ID,
     jwt,
+    refreshed,
     saved_tokens,
 )
 
@@ -33,7 +34,6 @@ if TYPE_CHECKING:
     from aioresponses import aioresponses
 
     from aiorinnai import Tokens
-    from aiorinnai.transport import JSONObject
 
 
 def test_jwt_claims_reads_the_payload() -> None:
@@ -198,7 +198,6 @@ def test_parse_tokens_never_shows_a_token_in_its_error() -> None:
 
 COGNITO = "https://cognito-idp.us-east-1.amazonaws.com/"
 SHADOW = "https://prod.iotapi-rinnai.us/old/shadow/serial/ABC123"
-SECRET_HASH_ACCOUNT_ID = "6MF99IS9H0sagtzfcVDKJFNGK8KrkjkVA+v/XG4yuNs="  # noqa: S105  # a known answer
 
 
 def make_auth(
@@ -214,16 +213,6 @@ def make_auth(
         random_bytes=None,
     )
     return auth, transport
-
-
-def refreshed(*, name: str = "refreshed", refresh_token: bool = False) -> JSONObject:
-    result: JSONObject = {
-        "IdToken": id_token(name=name),
-        "AccessToken": f"access-{name}",
-    }
-    if refresh_token:
-        result["RefreshToken"] = f"refresh-{name}"
-    return {"AuthenticationResult": result}
 
 
 def refresh_bodies(mock: aioresponses) -> list[object]:
@@ -529,3 +518,24 @@ async def test_no_secret_reaches_the_log_or_an_error_on_refresh(
     for text in texts:
         for secret in secrets:
             assert secret not in text
+
+
+async def test_email_is_read_from_a_current_id_token(
+    mock: aioresponses, session: aiohttp.ClientSession
+) -> None:
+    mock.post(COGNITO, payload=refreshed())
+    auth, _ = make_auth(session, saved_tokens(expires_in=0))
+
+    assert await auth.email() == "Someone@Example.com"
+    assert len(refresh_bodies(mock)) == 1
+
+
+async def test_an_id_token_without_an_email_is_an_api_error(
+    session: aiohttp.ClientSession,
+) -> None:
+    tokens = saved_tokens()
+    tokens["id_token"] = jwt(exp=tokens["expires_at"], sub=ACCOUNT_ID)
+    auth, _ = make_auth(session, tokens)
+
+    with pytest.raises(aiorinnai.RinnaiApiError):
+        await auth.email()
