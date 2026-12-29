@@ -300,27 +300,43 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
   5. temperature, Recirculation, Vacation Mode, on/off, Maintenance Retrieval and timezone commands
 
      Stories: 49–58, 67–71, 100, and 107 once `api.py` goes.
+
+     Read: apk-5.1.1.md §4 and §2.2; this spec's **Command payloads** and **Allowed values** (Implementation Decisions); CODING_STANDARDS.md §5.2.7 and §12.12.
   6. Recirculation Schedules
 
      Stories: 59–66, and 29 for schedule pages.
+
+     Read: apk-5.1.1.md §4.1, the schedule mutations in §3, and §3.1; the slice 2 open note on retrying a create.
   7. Alerts
 
      Stories: 72–77.
+
+     Read: apk-5.1.1.md §6.1, §6.2, §5.4, and `ErrorByDate` and `ListErrorCodess` in §3.
   8. Firmware Update
 
      Stories: 78–81.
+
+     Read: apk-5.1.1.md §2.4, §2.2 (the latest-OTA read) and §1.4.
   9. Water Heater, Account and Dealer management
 
      Stories: 82–85.
+
+     Read: apk-5.1.1.md §3 (`UpdateDevice`, `UpdateRinnaiUser`, `UpdateDealerMonitoring`, `MonitorByDealer`) and §3.1.
   10. account flows
 
      Stories: 20–26.
+
+     Read: apk-5.1.1.md §1.2, §1.5 and `CreateRinnaiUser` in §3; ADR 0001 (`docs/adr/0001-in-house-async-cognito-srp.md`).
   11. local client
 
      Stories: 86–90.
+
+     Read: the integration's `custom_components/rinnai/local.py`; CODING_STANDARDS.md §8.7 and §12.5.
   12. docs, smoke script and agent guidance
 
      Stories: 101–104, 106, 108, 112.
+
+     Read: CODING_STANDARDS.md §6.3.2, §9.6 and §12.11; MIGRATION.md.
 
 ## Testing Decisions
 
