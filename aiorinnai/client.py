@@ -2,20 +2,34 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING, Self, override
 
 from aiorinnai.auth import Auth, parse_tokens
-from aiorinnai.const import DEFAULT_CONNECTION_RETRIES, DEFAULT_REQUEST_TIMEOUT
-from aiorinnai.errors import RinnaiValidationError
+from aiorinnai.const import (
+    DEFAULT_CONNECTION_RETRIES,
+    DEFAULT_REQUEST_TIMEOUT,
+    SHADOW_API_URL,
+)
+from aiorinnai.errors import (
+    RinnaiApiError,
+    RinnaiError,
+    RinnaiNotFoundError,
+    RinnaiValidationError,
+)
+from aiorinnai.graphql import DEVICE_BY_USER, GET_DEVICE, GET_USER_BY_EMAIL
+from aiorinnai.models import Account, WaterHeater, parse
 from aiorinnai.transport import Transport
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from types import TracebackType
 
     import aiohttp
 
     from aiorinnai.auth import Tokens, TokensCallback
     from aiorinnai.srp import RandomBytes
+    from aiorinnai.transport import JSONObject
 
 
 class RinnaiClient:
@@ -133,6 +147,141 @@ class RinnaiClient:
             raise RinnaiValidationError("Sign-in needs an email and a password")
         await self._auth.sign_in(email, password)
 
+    async def get_account(self) -> Account:
+        """Fetch the signed-in Account.
+
+        Looks the Account up by the email in its ID token, lowercased, as the
+        app does.
+
+        Raises:
+            RinnaiNotFoundError: The cloud has no record of the Account.
+            RinnaiAuthenticationError: The tokens were refused; sign in again.
+            RinnaiConnectionError: The Rinnai cloud could not be reached.
+            RinnaiApiError: The cloud sent GraphQL errors or a response the
+                library cannot read.
+        """
+        email = (await self._auth.email()).lower()
+        records = await self._items(
+            GET_USER_BY_EMAIL,
+            {"email": email, "limit": 10},
+            "getUserByEmail",
+            "an Account",
+        )
+        if not records:
+            raise RinnaiNotFoundError("Rinnai cloud has no record of the Account")
+        return parse(Account, records[0], "an Account")
+
+    async def get_water_heaters(self) -> list[WaterHeater]:
+        """Fetch every Water Heater of the Account, for one coordinator poll.
+
+        Lists them with the app's ``DeviceByUser``, following every page,
+        then reads each as `get_water_heater` does, all at once. A failure
+        to read any of them fails the whole call.
+
+        Raises:
+            RinnaiNotFoundError: The cloud has no record of the Account, or of
+                a Water Heater it lists.
+            RinnaiAuthenticationError: The tokens were refused; sign in again.
+            RinnaiConnectionError: The Rinnai cloud could not be reached.
+            RinnaiApiError: The cloud sent GraphQL errors or a response the
+                library cannot read.
+        """
+        account = await self.get_account()
+        listed = await self._items(
+            DEVICE_BY_USER, {"user_uuid": account.id}, "deviceByUser", "Water Heaters"
+        )
+        heater_ids: list[str] = []
+        for item in listed:
+            heater_id = item.get("id")
+            if not isinstance(heater_id, str) or not heater_id:
+                raise RinnaiApiError("Rinnai cloud listed a Water Heater with no id")
+            heater_ids.append(heater_id)
+        try:
+            async with asyncio.TaskGroup() as group:
+                reads = [
+                    group.create_task(self.get_water_heater(heater_id))
+                    for heater_id in heater_ids
+                ]
+        except ExceptionGroup as failures:
+            failure = _one_error(failures)
+        else:
+            return [read.result() for read in reads]
+        # Raised here, not in the except clause, so it keeps its own cause.
+        raise failure
+
+    async def get_water_heater(self, water_heater_id: str) -> WaterHeater:
+        """Fetch one Water Heater, as the app refreshes it after a command.
+
+        Reads the Water Heater with the app's ``GetDevice``, then its Module's
+        connection with the app's shadow-by-serial read, which carries the ID
+        token.
+
+        Raises:
+            RinnaiNotFoundError: The cloud knows no Water Heater with this id.
+            RinnaiAuthenticationError: The tokens were refused; sign in again.
+            RinnaiConnectionError: The Rinnai cloud could not be reached.
+            RinnaiApiError: The cloud sent GraphQL errors or a response the
+                library cannot read.
+        """
+        data = await self._transport.graphql(GET_DEVICE, {"id": water_heater_id})
+        device: object = data.get("getDevice")
+        if device is None:
+            raise RinnaiNotFoundError(
+                f"Rinnai cloud has no Water Heater {water_heater_id}"
+            )
+        if not isinstance(device, dict):
+            raise RinnaiApiError(
+                "Rinnai cloud sent a Water Heater that is not an object"
+            )
+        status = await self._transport.request_json(
+            "GET",
+            f"{SHADOW_API_URL}/shadow/serial/{water_heater_id}",
+            tokens=self._auth,
+        )
+        return parse(WaterHeater, {**device, "module": status}, "a Water Heater")
+
+    async def _items(
+        self,
+        document: str,
+        variables: Mapping[str, object],
+        connection: str,
+        what: str,
+    ) -> list[JSONObject]:
+        """Run a paged query and return the items of every page.
+
+        Follows ``nextToken`` until the cloud sends none, as the app's lists
+        do (story 29).
+
+        Raises:
+            RinnaiConnectionError: As for `Transport.graphql`.
+            RinnaiApiError: As for `Transport.graphql`; a page is not a
+                connection of objects; or a ``nextToken`` repeats, which
+                would page forever.
+        """
+        items: list[JSONObject] = []
+        page_variables = dict(variables)
+        seen: set[str] = set()
+        while True:
+            data = await self._transport.graphql(document, page_variables)
+            page = data.get(connection)
+            if not isinstance(page, dict):
+                raise RinnaiApiError(f"Rinnai cloud sent no list of {what}")
+            page_items: object = page.get("items")
+            if not isinstance(page_items, list) or not all(
+                isinstance(item, dict) for item in page_items
+            ):
+                raise RinnaiApiError(f"Rinnai cloud sent an unreadable list of {what}")
+            items.extend(page_items)
+            next_token: object = page.get("nextToken")
+            if next_token is None:
+                return items
+            if not isinstance(next_token, str) or next_token in seen:
+                raise RinnaiApiError(
+                    f"Rinnai cloud sent an unusable page token for {what}"
+                )
+            seen.add(next_token)
+            page_variables = {**variables, "nextToken": next_token}
+
     async def close(self) -> None:
         """Close the session the client created, if any; never a supplied one."""
         await self._transport.close()
@@ -147,3 +296,15 @@ class RinnaiClient:
         traceback: TracebackType | None,
     ) -> None:
         await self.close()
+
+
+def _one_error(failures: ExceptionGroup[Exception]) -> Exception:
+    """Return the one error a public method raises for a failed task group.
+
+    Every task raises only library errors, so the first stands for the group
+    (§8.5.3). Anything else is a bug, and the whole group is returned so that
+    nothing is hidden.
+    """
+    if all(isinstance(error, RinnaiError) for error in failures.exceptions):
+        return failures.exceptions[0]
+    return failures

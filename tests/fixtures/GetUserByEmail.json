@@ -1,0 +1,43 @@
+{
+  "data": {
+    "getUserByEmail": {
+      "items": [
+        {
+          "id": "6c1b7a2e-1f0d-4b8e-9a3c-5d2e7f8a9b0c",
+          "name": "Test Person",
+          "email": "someone@example.com",
+          "admin": false,
+          "approved": true,
+          "confirmed": true,
+          "aws_confirm": true,
+          "imported": false,
+          "country": "US",
+          "city": "Springfield",
+          "state": "IL",
+          "street": "1 Main St",
+          "zip": "62701",
+          "company": null,
+          "username": "someone@example.com",
+          "firstname": "Test",
+          "lastname": "Person",
+          "phone_country_code": "+1",
+          "phone": "5550100",
+          "primary_contact": null,
+          "terms_accepted": true,
+          "terms_accepted_at": "2024-01-02T03:04:05.000Z",
+          "terms_email_sent_at": null,
+          "terms_token": null,
+          "io_company_guid": null,
+          "io_user_id": null,
+          "roles": [
+            "EndUser"
+          ],
+          "app_version": "5.1.1",
+          "createdAt": "2020-05-06T07:08:09.000Z",
+          "updatedAt": "2024-01-02T03:04:05.000Z"
+        }
+      ],
+      "nextToken": null
+    }
+  }
+}

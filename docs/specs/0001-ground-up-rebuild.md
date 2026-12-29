@@ -36,18 +36,18 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 3. As an integration developer, I want sign-in to make no blocking calls on the event loop, so that Home Assistant raises no blocking-call warnings and stays responsive. ✅ slice 3 (the SRP maths takes about 40 ms of CPU per sign-in, with no I/O)
 4. As an integration developer, I want sign-in to go through the HTTP session I supply, so that it uses Home Assistant's shared session, proxy and SSL settings. ✅ slice 3
 5. As an integration developer, I want to create a client from saved tokens alone, so that Home Assistant never stores the user's password. ✅ slice 3
-6. As an integration developer, I want the client to refresh tokens on its own before they expire, so that I never manage expiry. ✅ slice 3 (tested on the auth module over the real transport; public-API tests follow with the first request method)
+6. As an integration developer, I want the client to refresh tokens on its own before they expire, so that I never manage expiry. ✅ slice 3 (tested on the auth module over the real transport, and through the reads in slice 4)
 7. As an integration developer, I want one callback each time tokens change, so that I can save them to the config entry right away. ✅ slice 3
-8. As an integration developer, I want overlapping requests to trigger only one token refresh, so that parallel polls don't race or waste refresh calls. ✅ slice 3 (tested on the auth module over the real transport; public-API tests follow with the first request method)
-9. As an existing Home Assistant user, I want tokens issued by the old app client to keep refreshing, so that upgrading doesn't force me to sign in again. ✅ slice 3 (tested on the auth module over the real transport; public-API tests follow with the first request method)
+8. As an integration developer, I want overlapping requests to trigger only one token refresh, so that parallel polls don't race or waste refresh calls. ✅ slice 3 (tested on the auth module over the real transport, and through the reads in slice 4)
+9. As an existing Home Assistant user, I want tokens issued by the old app client to keep refreshing, so that upgrading doesn't force me to sign in again. ✅ slice 3 (tested on the auth module over the real transport, and through the reads in slice 4)
 10. As an existing Home Assistant user, I want my next sign-in to move me to the current app client, so that I stop depending on the old one. ✅ slice 3
 11. As an integration developer, I want a wrong password to raise an invalid-credentials error, so that I can start Home Assistant's reauth flow. ✅ slice 3
-12. As an integration developer, I want an expired or revoked refresh token to raise the same invalid-credentials error, so that the integration asks the user to sign in again. ✅ slice 3 (tested on the auth module over the real transport; public-API tests follow with the first request method)
+12. As an integration developer, I want an expired or revoked refresh token to raise the same invalid-credentials error, so that the integration asks the user to sign in again. ✅ slice 3 (tested on the auth module over the real transport, and through the reads in slice 4)
 13. As an integration developer, I want an unknown email to raise an account-not-found error, so that I can show "no such account". ✅ slice 3
 14. As an integration developer, I want an unconfirmed **Account** to raise an account-not-confirmed error, so that I can tell the user to confirm their email. ✅ slice 3
 15. As an integration developer, I want a forced password reset to raise a password-reset-required error, so that I can tell the user what to do. ✅ slice 3 (`PasswordResetRequiredException` and the `NEW_PASSWORD_REQUIRED` challenge)
 16. As an integration developer, I want throttling by Cognito to raise a rate-limit error, so that I can retry later instead of starting reauth. ✅ slice 3
-17. As an integration developer, I want a request rejected with 401 to be retried once with a fresh token, so that a token that expires between checks doesn't fail a poll. ✅ slice 3 (tested on the auth module over the real transport; public-API tests follow with the first request method)
+17. As an integration developer, I want a request rejected with 401 to be retried once with a fresh token, so that a token that expires between checks doesn't fail a poll. ✅ slice 3 (tested on the auth module over the real transport, and through the reads in slice 4)
 18. As an integration developer, I want read-only access to the current tokens, so that I can inspect them in tests and diagnostics. ✅ slice 3
 19. As an integration developer, I want a stable **Account** id, so that I can use it as the config entry's unique id and check that reauth signs into the same **Account**. ✅ slice 3 (the ID token's `sub`)
 
@@ -63,28 +63,28 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 
 ### Reading Account and Water Heater state
 
-27. As an integration developer, I want to fetch the signed-in **Account**, so that I can show its name and use its id.
-28. As an integration developer, I want to fetch all of the **Account**'s **Water Heaters** in one call, so that one coordinator poll updates every heater.
-29. As an integration developer, I want results that span several pages to be followed to the end, so that no **Water Heater** or **Recirculation Schedule** goes missing.
-30. As an integration developer, I want to fetch one **Water Heater** by id, so that I can refresh it after a command.
-31. As an integration developer, I want an unknown **Water Heater** id to raise a not-found error, so that I don't treat a missing heater as an empty one.
-32. As an integration developer, I want an **Account** with no cloud record after sign-in to raise a not-found error, so that the problem shows instead of being hidden.
-33. As an integration developer, I want each **Water Heater** as a typed, read-only snapshot, so that I can compare snapshots and skip updates when nothing changed.
-34. As an integration developer, I want each snapshot to keep the original cloud response, so that diagnostics can show exactly what the cloud sent.
-35. As an integration developer, I want a documented list of sensitive keys in that response, so that diagnostics can redact them.
-36. As an integration developer, I want the set-point, inlet and outlet temperatures, so that I can show water temperatures.
-37. As an integration developer, I want flow rate in gallons per minute, scaled the way the app scales it, so that the value matches the app.
-38. As an integration developer, I want combustion hours, combustion cycles, pump hours, pump cycles, fan current and fan frequency, scaled as the app scales them, so that maintenance sensors match the app.
-39. As an integration developer, I want the other heater readings the app shows (heat-exchanger outlet, bypass servo, flow control position, exhaust, antifreeze and internal temperatures), so that advanced diagnostics are available.
-40. As an integration developer, I want the raw value behind every scaled property, so that I can check the scaling.
-41. As an integration developer, I want Recirculation state, **Recirculation** duration, **Vacation Mode**, priority status and operation state, so that switches and selectors show the true state.
-42. As an integration developer, I want the **Module**'s WiFi network, signal strength, local IP and firmware version, so that I can show connectivity diagnostics.
-43. As an integration developer, I want the model, serial number, heater and **Module** firmware versions, so that I can fill in Home Assistant's device registry.
-44. As an integration developer, I want each **Water Heater**'s online status from the cloud, so that I can mark entities unavailable when it is offline.
-45. As an integration developer, I want the **Module** model (RWM200 or older Control-R), so that the right options and features are offered.
-46. As an integration developer, I want unknown enum values to come through as an explicit "unknown" with the raw value kept, so that new cloud values neither crash parsing nor get lost.
-47. As an integration developer, I want a response that lacks a field the library needs, or cannot be parsed, to raise an API error, so that bad data never turns into wrong state.
-48. As an integration developer, I want GraphQL errors in any response to raise an API error that carries the cloud's message, so that every query fails the same way. ✅ slice 2 (the check is in the one GraphQL path; the queries land in slice 4)
+27. As an integration developer, I want to fetch the signed-in **Account**, so that I can show its name and use its id. ✅ slice 4
+28. As an integration developer, I want to fetch all of the **Account**'s **Water Heaters** in one call, so that one coordinator poll updates every heater. ✅ slice 4 (`get_water_heaters`: `DeviceByUser` for the list, then `GetDevice` and the Module read per heater, so a heater reads the same whichever way it is fetched)
+29. As an integration developer, I want results that span several pages to be followed to the end, so that no **Water Heater** or **Recirculation Schedule** goes missing. ✅ slice 4 (for the Account and its Water Heaters; schedule pages follow in slice 6)
+30. As an integration developer, I want to fetch one **Water Heater** by id, so that I can refresh it after a command. ✅ slice 4
+31. As an integration developer, I want an unknown **Water Heater** id to raise a not-found error, so that I don't treat a missing heater as an empty one. ✅ slice 4
+32. As an integration developer, I want an **Account** with no cloud record after sign-in to raise a not-found error, so that the problem shows instead of being hidden. ✅ slice 4
+33. As an integration developer, I want each **Water Heater** as a typed, read-only snapshot, so that I can compare snapshots and skip updates when nothing changed. ✅ slice 4
+34. As an integration developer, I want each snapshot to keep the original cloud response, so that diagnostics can show exactly what the cloud sent. ✅ slice 4 (`raw`, out of `repr` and equality; `module.raw` for the Module read)
+35. As an integration developer, I want a documented list of sensitive keys in that response, so that diagnostics can redact them. ✅ slice 4 (`SENSITIVE_KEYS`; the README lists them in slice 12)
+36. As an integration developer, I want the set-point, inlet and outlet temperatures, so that I can show water temperatures. ✅ slice 4
+37. As an integration developer, I want flow rate in gallons per minute, scaled the way the app scales it, so that the value matches the app. ✅ slice 4
+38. As an integration developer, I want combustion hours, combustion cycles, pump hours, pump cycles, fan current and fan frequency, scaled as the app scales them, so that maintenance sensors match the app. ✅ slice 4
+39. As an integration developer, I want the other heater readings the app shows (heat-exchanger outlet, bypass servo, flow control position, exhaust, antifreeze and internal temperatures), so that advanced diagnostics are available. ✅ slice 4
+40. As an integration developer, I want the raw value behind every scaled property, so that I can check the scaling. ✅ slice 4
+41. As an integration developer, I want Recirculation state, **Recirculation** duration, **Vacation Mode**, priority status and operation state, so that switches and selectors show the true state. ✅ slice 4
+42. As an integration developer, I want the **Module**'s WiFi network, signal strength, local IP and firmware version, so that I can show connectivity diagnostics. ✅ slice 4
+43. As an integration developer, I want the model, serial number, heater and **Module** firmware versions, so that I can fill in Home Assistant's device registry. ✅ slice 4
+44. As an integration developer, I want each **Water Heater**'s online status from the cloud, so that I can mark entities unavailable when it is offline. ✅ slice 4 (`module.online`, from the app's shadow-by-serial read, as the app decides it)
+45. As an integration developer, I want the **Module** model (RWM200 or older Control-R), so that the right options and features are offered. ✅ slice 4 (`module.model`, classified as the app does)
+46. As an integration developer, I want unknown enum values to come through as an explicit "unknown" with the raw value kept, so that new cloud values neither crash parsing nor get lost. ✅ slice 4 (`AccountRole`, the first enum the reads parse)
+47. As an integration developer, I want a response that lacks a field the library needs, or cannot be parsed, to raise an API error, so that bad data never turns into wrong state. ✅ slice 4
+48. As an integration developer, I want GraphQL errors in any response to raise an API error that carries the cloud's message, so that every query fails the same way. ✅ slice 2 (the check is in the one GraphQL path; tested through the reads in slice 4)
 
 ### Temperature
 
@@ -154,15 +154,15 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 
 ### Transport behaviour
 
-91. As an integration developer, I want every request to have its own timeout (10 s by default, as the app uses), even on a session I supplied, so that a hung request never blocks a poll. ✅ slice 2 (tested at the transport; public-API tests follow with the first request method)
-92. As an integration developer, I want connection errors retried once by default, configurable, and HTTP error responses never retried, so that the library doesn't pile its retries on top of Home Assistant's. ✅ slice 2 (tested at the transport; public-API tests follow with the first request method)
-93. As an integration developer, I want timeouts, DNS failures, refused connections and 5xx responses to raise a connection error, so that Home Assistant marks the update failed and retries later. ✅ slice 2 (tested at the transport; public-API tests follow with the first request method)
-94. As an integration developer, I want other 4xx responses and malformed bodies to raise an API error, so that I can tell bugs from outages. ✅ slice 2 (tested at the transport; public-API tests follow with the first request method)
-95. As an integration developer, I want no raw aiohttp, asyncio, JSON or parsing exception to ever reach me, so that I only catch the library's errors. ✅ slice 2 (for the HTTP request path), slice 3 (Cognito; model parsing follows in slice 4)
+91. As an integration developer, I want every request to have its own timeout (10 s by default, as the app uses), even on a session I supplied, so that a hung request never blocks a poll. ✅ slice 2 (tested at the transport, and through the reads in slice 4)
+92. As an integration developer, I want connection errors retried once by default, configurable, and HTTP error responses never retried, so that the library doesn't pile its retries on top of Home Assistant's. ✅ slice 2 (tested at the transport, and through the reads in slice 4)
+93. As an integration developer, I want timeouts, DNS failures, refused connections and 5xx responses to raise a connection error, so that Home Assistant marks the update failed and retries later. ✅ slice 2 (tested at the transport, and through the reads in slice 4)
+94. As an integration developer, I want other 4xx responses and malformed bodies to raise an API error, so that I can tell bugs from outages. ✅ slice 2 (tested at the transport, and through the reads in slice 4)
+95. As an integration developer, I want no raw aiohttp, asyncio, JSON or parsing exception to ever reach me, so that I only catch the library's errors. ✅ slice 2 (for the HTTP request path), slice 3 (Cognito), slice 4 (model parsing)
 96. As an integration developer, I want the library never to close a session I supplied, so that Home Assistant's shared session survives. ✅ slice 2
-97. As a script author, I want the client to work as an async context manager with its own session when I supply none, so that quick scripts stay short. ✅ slice 2 (creating and closing its own session is tested at the transport; public-API tests follow with the first request method)
+97. As a script author, I want the client to work as an async context manager with its own session when I supply none, so that quick scripts stay short. ✅ slice 2 (creating and closing its own session is tested at the transport, and through the reads in slice 4)
 98. As an integration developer, I want an honest library user agent, so that Rinnai can see the traffic is from aiorinnai. ✅ slice 2
-99. As a user who pastes logs into public issues, I want no password, token, secret hash or Authorization header in any log line, repr or error message, so that my **Account** stays safe. ✅ slice 3 for sign-in and refresh (later request paths add their own tests)
+99. As a user who pastes logs into public issues, I want no password, token, secret hash or Authorization header in any log line, repr or error message, so that my **Account** stays safe. ✅ slice 3 for sign-in and refresh, slice 4 for the reads (later request paths add their own tests)
 100. As an integration developer, I want to know the cloud may show the old value for a few minutes after a command, so that I can show the new state optimistically. The library itself caches nothing.
 
 ### Maintainers and contributors
@@ -285,6 +285,16 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
   4. reads and models
 
      Stories: 27–47, plus the public-API tests that slices 2 and 3 left for the first request method (6, 8, 9, 12, 17, 91–95, 97).
+
+     *Landed.*
+     - `graphql.py` holds `GetUserByEmail`, `DeviceByUser` and `GetDevice` as the app sends them, without `st_accesstoken`, `st_refreshtoken`, `callbackurl_oauthtoken` and `callbackurl_statecallback`; tests/test_graphql.py is the drift test. Variables are the app's: `{email: lowercased, limit: 10}`, `{user_uuid: Account.id}`, `{id}`.
+     - `get_account` looks the Account up by the ID token's `email` claim, so it works from restored tokens and goes through the refresh path. That makes it, and the Module read, the public-API home of the refresh, single-flight, 401-retry and old-client tests (tests/test_client_requests.py).
+     - `get_water_heater` and `get_water_heaters` add the app's `GET /old/shadow/serial/{id}` with the ID token (apk-5.1.1.md §2.2) as `WaterHeater.module`, the only source of online status and the Module model (stories 44, 45). `get_water_heaters` reads every heater with `GetDevice`, not from the `DeviceByUser` items, because `DeviceByUser` selects no `m03`, `m14`, `m15`, `m17` or `m21`: a poll costs 2 + 2N requests. The per-heater reads run in a `TaskGroup`, and its first library error is raised alone, outside the `except`, so it keeps its own cause.
+     - Paging follows `nextToken` to the end and raises `RinnaiApiError` on a token it has seen, which would page forever (§5.2.8).
+     - `models.py`: values are read strictly through one base class's mashumaro strategy. A number may be a JSON number or a string of digits (the app's Apollo types are `String`), but `"12.5"`, `1.7`, `"yes"` for a boolean, or `5` for a string raise `RinnaiApiError`. mashumaro's defaults would truncate or coerce them silently. Only the fields the stories need are modelled; everything else stays in `raw`. `info` and `shadow` are `None` when the cloud sends null; `id` and `thing_name` are required.
+     - The 0.5.1 read path is gone: `user.py`, `api.user`, `Device.get_info`, the old read queries, and the read `TypedDict`s with their exports. mashumaro is a dependency.
+     - **Open for the live tests:** three facts are unverified. That the ID token carries `email` (Cognito's default for this pool, not seen in the APK). That `info` values are strings of digits and never empty (an empty string raises today). That the Module read answers 200 for an offline heater: the app treats any non-200 as "not connected", while the library raises by status, so one heater answering 404 would fail the whole `get_water_heaters`.
+     - **Left for later:** the transport sends no `operationName`, which Apollo adds to the body. The README still describes 0.5.1 and must list `SENSITIVE_KEYS` (§6.3.2); both are slice 12.
   5. temperature, Recirculation, Vacation Mode, on/off, Maintenance Retrieval and timezone commands
 
      Stories: 49–58, 67–71, 100, and 107 once `api.py` goes.

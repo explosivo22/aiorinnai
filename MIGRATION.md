@@ -8,11 +8,11 @@
 
 ## API changes
 
-The 0.5.1 `API` and its handlers still work and still raise the 0.5.1 errors. Each later slice replaces part of them; this guide follows.
+The 0.5.1 `API` and its `api.device` commands still work and still raise the 0.5.1 errors. Each later slice replaces part of them; this guide follows. **Breaking now:** `api.user` and `Device.get_info` are gone; read state through `RinnaiClient` instead (see [Reading state](#reading-state)).
 
 ### Client
 
-`RinnaiClient` will replace `API`. So far it takes its options and signs in; its request methods arrive slice by slice.
+`RinnaiClient` will replace `API`. So far it takes its options, signs in and reads state; its commands arrive slice by slice.
 
 | 0.5.1 | 0.6.0 |
 |---|---|
@@ -65,6 +65,59 @@ tokens: Tokens = {
 ```
 
 These tokens keep refreshing through the old client. The next `sign_in` (a reauth, say) moves the entry to the current client. `account_id` needs an ID token, so read it after the first request, or after `sign_in`. Drop the stored password in the same migration.
+
+### Reading state
+
+Every read returns a typed, frozen snapshot instead of a dict, and raises instead of returning `None` or `{}`. Snapshots compare by value, so the coordinator can skip an update when `new == old`.
+
+| 0.5.1 | 0.6.0 |
+|---|---|
+| `await api.user.get_info()`, the Account with `devices.items` nested, or `None` | `await client.get_account()`, an `Account` (`id`, `email`, `name`, `firstname`, `lastname`, `roles`); `await client.get_water_heaters()` for the heaters. An Account with no record raises `RinnaiNotFoundError`. |
+| `user_info["devices"]["items"]` | `await client.get_water_heaters()`: a `list[WaterHeater]`, every page followed. It runs the app's `GetUserByEmail`, `DeviceByUser`, then `GetDevice` and the Module read for each heater at once, so each snapshot is complete. One coordinator poll is this one call. |
+| `await api.device.get_info(device_id)`, the raw response, or `{}` | `await client.get_water_heater(water_heater_id)`, a `WaterHeater`. An unknown id raises `RinnaiNotFoundError`. |
+| `device_info["data"]["getDevice"]` | the `WaterHeater` itself; its `raw` is that dict, unchanged |
+| `ShadowData`, `DeviceInfo`, `UserInfo` (`TypedDict`s), `User` | gone: `WaterHeaterShadow`, `WaterHeaterInfo`, `WaterHeater`, `Account` |
+
+Each read also sends the app's Module read (`GET https://prod.iotapi-rinnai.us/old/shadow/serial/{id}`, with the ID token), which gives `water_heater.module`, a `ModuleStatus`. That is where online status and the Module model now come from.
+
+The integration's device properties map to these fields. `info` and `shadow` are `None` while the cloud holds nothing for them, so check for `None` first. Temperatures are °F. Every number comes back as an `int`, whether the cloud sent `"120"` or `120`.
+
+| Integration property (0.5.1 path) | 0.6.0 |
+|---|---|
+| `device_name`, `model`, `thing_name`, `user_uuid` | `water_heater.device_name`, `.model`, `.thing_name`, `.user_uuid` |
+| `firmware_version` | `water_heater.info.firmware_version` (the heater's); `water_heater.module.module_firmware_version` (the Module's) |
+| `serial_number` (`info.serial_id`) | `water_heater.info.serial_id`; the heater's own serial is `water_heater.shadow.heater_serial_number` |
+| `current_temperature` (`info.domestic_temperature`) | `water_heater.info.domestic_temperature` |
+| `target_temperature` (`shadow.set_domestic_temperature`) | `water_heater.shadow.set_domestic_temperature` |
+| `is_on` (`shadow.set_operation_enabled`) | `water_heater.shadow.operation_enabled` (reported) or `.set_operation_enabled` (last sent) |
+| `is_recirculating` (`shadow.recirculation_enabled`) | `water_heater.shadow.recirculation_enabled`; its duration is `.recirculation_duration` (minutes) |
+| `vacation_mode_on` (`shadow.schedule_holiday`) | `water_heater.shadow.schedule_holiday` |
+| priority status | `water_heater.shadow.priority_status` |
+| `outlet_temperature`, `inlet_temperature` | `water_heater.info.m02_outlet_temperature`, `.m08_inlet_temperature` |
+| `water_flow_rate` (raw `m01_water_flow_rate_raw`) | **Changed:** `water_heater.info.flow_rate` is gal/min, raw × 0.1, as the app shows it; the raw value is `.m01_water_flow_rate_raw` |
+| `operation_hours` (`info.operation_hours`) | the app shows combustion hours: `water_heater.info.combustion_hours` (`m03_combustion_hours_raw` × 100). `operation_hours` is still in `raw["info"]`. |
+| `pump_hours` (raw `m19_pump_hours`) | **Changed:** `water_heater.info.pump_hours` is raw × 100 hours, as the app shows it; the raw value is `.m19_pump_hours` |
+| `fan_current` (raw `m09_fan_current`) | **Changed:** `water_heater.info.fan_current` is raw × 10 mA, as the app shows it; the raw value is `.m09_fan_current` |
+| `combustion_cycles`, `pump_cycles`, `fan_frequency` | `water_heater.info.m04_combustion_cycles`, `.m20_pump_cycles`, `.m05_fan_frequency` (as reported, as in the app) |
+| `water_flow_control_position`, `bypass_servo_position` | `water_heater.info.m07_water_flow_control_position`, `.m12_bypass_servo_position` |
+| `heat_exchanger_outlet_temperature`, `exhaust_temperature`, `outdoor_antifreeze_temperature` | `water_heater.info.m11_heat_exchanger_outlet_temperature`, `.m21_exhaust_temperature`, `.m17_outdoor_antifreeze_temperature`; also `.m15_indoor_antifreeze_temperature`, `.m14_internal_temperature`, `.internal_temperature` |
+| `wifi_ssid`, `wifi_signal_strength` | `water_heater.info.wifi_ssid`, `.wifi_signal_strength` (dBm); also `.local_ip` |
+| `last_known_state` (`activity.eventType`) | `water_heater.module.online`, as the app decides it: `connected`, with a thing name. The Module model is `water_heater.module.model` (`ModuleModel.RWM200` or `ModuleModel.CONTROL_R`). |
+| `is_heating` (`info.domestic_combustion`), `wifi_channel_frequency`, `temperature_table` | not modelled: read `water_heater.raw["info"]` |
+| `error_code` | `water_heater.raw["info"]["error_code"]` for now; **Alerts** arrive in a later slice |
+
+A value of the wrong kind, such as `"hot"` where a number belongs, or a missing `id` or `thing_name`, raises `RinnaiApiError` rather than becoming wrong state. A field the library does not know is ignored and kept in `raw`.
+
+**Diagnostics.** `water_heater.raw`, `water_heater.module.raw` and `account.raw` are the responses exactly as the cloud sent them. `raw` is left out of `repr` and equality. Redact them with the exported `SENSITIVE_KEYS` before showing them, in place of the integration's hand-written redaction:
+
+```python
+from homeassistant.components.diagnostics import async_redact_data
+from aiorinnai import SENSITIVE_KEYS
+
+async_redact_data(water_heater.raw, SENSITIVE_KEYS)
+```
+
+**Cloud lag.** The cloud may report the old value for a few minutes after a command; the app shows its own cached value for 5 minutes. The library caches nothing.
 
 ### Errors
 

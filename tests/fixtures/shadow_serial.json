@@ -1,0 +1,7 @@
+{
+  "connected": true,
+  "thingName": "ABC1234567",
+  "module_model": "RWM200",
+  "module_firmware_version": "2.10",
+  "ota_upgrade": false
+}

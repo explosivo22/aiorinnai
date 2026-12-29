@@ -1,7 +1,7 @@
 """Rinnai Control-R API client with AWS Cognito authentication.
 
 This module provides the main API class for authenticating with the Rinnai
-cloud service and making authenticated requests to device and user endpoints.
+cloud service and making authenticated requests to device endpoints.
 """
 
 from __future__ import annotations
@@ -37,7 +37,6 @@ from .legacy_errors import (
     UserNotConfirmed,
     UserNotFound,
 )
-from .user import User
 
 # Retry configuration for transient network errors
 DEFAULT_RETRY_COUNT = 3
@@ -74,20 +73,17 @@ class API:
     Attributes:
         username: The user's email address used for authentication.
         device: Device endpoint handler for device commands. Available after login.
-        user: User endpoint handler for user data. Available after login.
 
     Example:
         ```python
         # As context manager (recommended)
         async with API() as api:
             await api.async_login("user@example.com", "password")
-            user_info = await api.user.get_info()
 
         # With custom session for connection pooling
         async with aiohttp.ClientSession() as session:
             async with API(session=session) as api:
                 await api.async_login("user@example.com", "password")
-                user_info = await api.user.get_info()
 
         # With custom retry configuration
         async with API(retry_count=5, retry_delay=2.0) as api:
@@ -127,7 +123,6 @@ class API:
 
     # Endpoint handlers (initialized after login)
     device: Device | None = attr.ib(default=None, init=False)
-    user: User | None = attr.ib(default=None, init=False)
 
     def __attrs_post_init__(self) -> None:
         """Initialize session ownership after attrs construction."""
@@ -309,9 +304,6 @@ class API:
 
         if not self.device:
             self.device = Device(self._request)
-
-        if not self.user and self.username:
-            self.user = User(self._request, self.username)
 
     async def async_login(
         self,

@@ -261,6 +261,17 @@ class Auth:
             )
         return _string(_jwt_claims(tokens["id_token"]), "sub", "an ID token")
 
+    async def email(self) -> str:
+        """Return the Account's email, from a current ID token.
+
+        Raises:
+            RinnaiAuthenticationError: As for `id_token`.
+            RinnaiConnectionError: As for `id_token`.
+            RinnaiApiError: As for `id_token`, or the ID token has no
+                ``email``.
+        """
+        return _string(_jwt_claims(await self.id_token()), "email", "an ID token")
+
     async def sign_in(self, email: str, password: str) -> None:
         """Sign in with SRP through the current app client, as the app does.
 

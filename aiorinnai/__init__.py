@@ -1,30 +1,26 @@
-"""aiorinnai - Async Python library for the Rinnai Control-R API.
+"""aiorinnai: an async client for Rinnai Control-R Water Heaters.
 
-This library provides an async interface for authenticating with and
-controlling Rinnai water heaters via the Rinnai Control-R cloud service.
+It talks to the Rinnai Control-R cloud exactly as the official app does.
 
 Example:
     ```python
     import asyncio
-    from aiorinnai import API
+
+    from aiorinnai import RinnaiClient
 
 
-    async def main():
-        api = API()
-        await api.async_login("user@example.com", "password")
-
-        # Get user info with all devices
-        user_info = await api.user.get_info()
-
-        # Control a device
-        device = user_info["devices"]["items"][0]
-        await api.device.start_recirculation(device, duration=5)
-
-        await api.close()
+    async def main() -> None:
+        async with RinnaiClient() as client:
+            await client.sign_in("someone@example.com", "password")
+            for water_heater in await client.get_water_heaters():
+                print(water_heater.device_name, water_heater.module.online)
 
 
     asyncio.run(main())
     ```
+
+The 0.5.1 `API` and its errors remain until the rebuild replaces them
+(spec 0001).
 """
 
 from __future__ import annotations
@@ -57,28 +53,31 @@ from aiorinnai.legacy_errors import (
     UserNotConfirmed,
     UserNotFound,
 )
-from aiorinnai.types import (
-    APIResponse,
-    DeviceInfo,
-    ShadowData,
-    TemperatureUnit,
-    UserInfo,
+from aiorinnai.models import (
+    SENSITIVE_KEYS,
+    Account,
+    AccountRole,
+    ModuleModel,
+    ModuleStatus,
+    WaterHeater,
+    WaterHeaterInfo,
+    WaterHeaterShadow,
 )
-from aiorinnai.user import User
+from aiorinnai.types import APIResponse, TemperatureUnit
 
 __version__ = "0.5.1"
 
 __all__ = [
-    # Core classes
     "API",
-    # Utilities
     "AWS_EXCEPTIONS",
-    # Type definitions
+    "SENSITIVE_KEYS",
     "APIResponse",
-    # Cloud/Auth exceptions
+    "Account",
+    "AccountRole",
     "CloudError",
     "Device",
-    "DeviceInfo",
+    "ModuleModel",
+    "ModuleStatus",
     "PasswordChangeRequired",
     "RequestError",
     "RinnaiAccountNotConfirmedError",
@@ -93,15 +92,15 @@ __all__ = [
     "RinnaiPasswordResetRequiredError",
     "RinnaiRateLimitError",
     "RinnaiValidationError",
-    "ShadowData",
     "TemperatureUnit",
     "Tokens",
     "TokensCallback",
     "Unauthenticated",
     "UnknownError",
-    "User",
     "UserExists",
-    "UserInfo",
     "UserNotConfirmed",
     "UserNotFound",
+    "WaterHeater",
+    "WaterHeaterInfo",
+    "WaterHeaterShadow",
 ]

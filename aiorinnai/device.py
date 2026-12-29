@@ -11,12 +11,8 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from .legacy_const import (
-    GET_DEVICE_QUERY,
-    GET_PAYLOAD_HEADERS,
-    GRAPHQL_ENDPOINT,
     LOGGER,
     SHADOW_ENDPOINT_PATCH,
-    build_graphql_payload,
 )
 from .types import (
     APIResponse,
@@ -33,8 +29,7 @@ RequestFunc = Callable[..., Awaitable[dict[str, Any] | str]]
 class Device:
     """Handler for device-related API endpoints.
 
-    Provides methods to retrieve device information and send commands
-    to Rinnai water heaters.
+    Provides methods to send commands to Rinnai water heaters.
 
     Attributes:
         _request: The authenticated request function from the API class.
@@ -47,33 +42,6 @@ class Device:
             request: The authenticated request function from the API class.
         """
         self._request: RequestFunc = request
-
-    async def get_info(self, device_id: str) -> dict[str, Any]:
-        """Retrieve detailed information about a specific device.
-
-        Args:
-            device_id: The unique identifier for the device.
-
-        Returns:
-            A dictionary containing the device's current state, shadow data,
-            schedules, and other configuration.
-
-        Raises:
-            RequestError: If the API request fails.
-        """
-        payload = build_graphql_payload(GET_DEVICE_QUERY, {"id": device_id})
-
-        response = await self._request(
-            "post",
-            GRAPHQL_ENDPOINT,
-            data=payload,
-            headers=GET_PAYLOAD_HEADERS,
-        )
-
-        if isinstance(response, str):
-            return {}
-
-        return response
 
     async def _set_shadow(
         self,

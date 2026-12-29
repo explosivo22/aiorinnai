@@ -17,6 +17,10 @@ GRAPHQL_URL: Final = (
 )
 GRAPHQL_API_KEY: Final = "da2-dm2g4rqvjbaoxcpo4eccs3k5he"  # public: shipped in the app
 
+# The "old" device shadow API: commands, and each Module's connection status
+# (docs/reference/apk-5.1.1.md §2.2). It takes the ID token as Bearer.
+SHADOW_API_URL: Final = "https://prod.iotapi-rinnai.us/old"
+
 DEFAULT_REQUEST_TIMEOUT: Final = 10.0  # seconds; the app's OkHttp default
 DEFAULT_CONNECTION_RETRIES: Final = 1
 

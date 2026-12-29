@@ -17,6 +17,8 @@ if TYPE_CHECKING:
 CURRENT_CLIENT_ID = "42iagb39nn9vukjmphb9tda8g8"
 LEGACY_CLIENT_ID = "5ghq3i6k4p9s7dfu34ckmec91"
 ACCOUNT_ID = "0f3c1a2b-4d5e-6f70-8192-a3b4c5d6e7f8"
+# Mixed case, as typed at sign-in; the app looks the Account up lowercased.
+EMAIL = "Someone@Example.com"
 
 
 def _b64url(value: bytes) -> str:
@@ -30,9 +32,24 @@ def jwt(**claims: object) -> str:
     return f"{header}.{payload}.sig"
 
 
-def id_token(*, expires_in: int = 3600, name: str = "id", sub: str = ACCOUNT_ID) -> str:
+def claims(token: str) -> dict[str, object]:
+    """Read a test JWT's claims."""
+    payload = token.split(".")[1]
+    decoded: dict[str, object] = json.loads(
+        base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4))
+    )
+    return decoded
+
+
+def id_token(
+    *,
+    expires_in: int = 3600,
+    name: str = "id",
+    sub: str = ACCOUNT_ID,
+    email: str = EMAIL,
+) -> str:
     """An ID token for the test Account; ``name`` tells tokens apart."""
-    return jwt(exp=int(time.time()) + expires_in, sub=sub, name=name)
+    return jwt(exp=int(time.time()) + expires_in, sub=sub, email=email, name=name)
 
 
 def saved_tokens(

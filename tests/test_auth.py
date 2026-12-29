@@ -193,9 +193,8 @@ def test_parse_tokens_never_shows_a_token_in_its_error() -> None:
     assert saved_tokens()["refresh_token"] not in str(caught.value)
 
 
-# Refresh, driven through Auth and the real Transport with only HTTP faked.
-# The public client has no authorized request until the reads land (slice 4),
-# so these are the refresh tests until then.
+# Refresh, driven through Auth and the real Transport with only HTTP faked
+# (seam 2). tests/test_client_requests.py repeats them through the public reads.
 
 COGNITO = "https://cognito-idp.us-east-1.amazonaws.com/"
 SHADOW = "https://prod.iotapi-rinnai.us/old/shadow/serial/ABC123"

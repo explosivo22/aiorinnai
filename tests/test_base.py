@@ -1,7 +1,7 @@
 """Tests for the aiorinnai library.
 
-This module contains unit tests for the API client, device commands,
-and user data retrieval with mocked HTTP responses.
+This module contains unit tests for the 0.5.1 API client and device
+commands with mocked HTTP responses.
 """
 
 from __future__ import annotations
@@ -22,7 +22,6 @@ from aiorinnai import (
     RequestError,
     TemperatureUnit,
     Unauthenticated,
-    User,
     UserNotFound,
 )
 from aiorinnai.types import (
@@ -30,51 +29,6 @@ from aiorinnai.types import (
     validate_temperature,
     validate_thing_name,
 )
-
-# Sample response data
-SAMPLE_USER_RESPONSE: dict[str, Any] = {
-    "data": {
-        "getUserByEmail": {
-            "items": [
-                {
-                    "id": "user-123",
-                    "email": "test@example.com",
-                    "name": "Test User",
-                    "devices": {
-                        "items": [
-                            {
-                                "id": "device-456",
-                                "thing_name": "rinnai-thing-123",
-                                "device_name": "Water Heater",
-                                "shadow": {
-                                    "set_domestic_temperature": 120,
-                                    "recirculation_enabled": False,
-                                    "operation_enabled": True,
-                                },
-                            }
-                        ]
-                    },
-                }
-            ]
-        }
-    }
-}
-
-SAMPLE_DEVICE_RESPONSE: dict[str, Any] = {
-    "data": {
-        "getDevice": {
-            "id": "device-456",
-            "thing_name": "rinnai-thing-123",
-            "device_name": "Water Heater",
-            "shadow": {
-                "set_domestic_temperature": 120,
-                "recirculation_enabled": False,
-                "operation_enabled": True,
-            },
-        }
-    }
-}
-
 
 @pytest.fixture
 def mock_cognito() -> MagicMock:
@@ -102,7 +56,6 @@ class TestAPILogin:
             assert api._access_token == "mock_access_token"
             assert api._refresh_token == "mock_refresh_token"
             assert api.device is not None
-            assert api.user is not None
 
             await api.close()
 
@@ -282,17 +235,6 @@ class TestDevice:
     """Tests for device commands."""
 
     @pytest.mark.asyncio
-    async def test_get_info(self) -> None:
-        """Test retrieving device information."""
-        mock_request = AsyncMock(return_value=SAMPLE_DEVICE_RESPONSE)
-        device = Device(mock_request)
-
-        result = await device.get_info("device-456")
-
-        assert result == SAMPLE_DEVICE_RESPONSE
-        mock_request.assert_called_once()
-
-    @pytest.mark.asyncio
     async def test_set_temperature(self) -> None:
         """Test setting water temperature."""
         mock_request = AsyncMock(return_value="success")
@@ -350,33 +292,6 @@ class TestDevice:
         assert result_off.success is True
         assert result_on.success is True
         assert mock_request.call_count == 2
-
-
-class TestUser:
-    """Tests for user data retrieval."""
-
-    @pytest.mark.asyncio
-    async def test_get_info(self) -> None:
-        """Test retrieving user information."""
-        mock_request = AsyncMock(return_value=SAMPLE_USER_RESPONSE)
-        user = User(mock_request, "test@example.com")
-
-        result = await user.get_info()
-
-        assert result is not None
-        assert result["email"] == "test@example.com"
-        assert "devices" in result
-
-    @pytest.mark.asyncio
-    async def test_get_info_empty_response(self) -> None:
-        """Test get_info returns None when no user data found."""
-        empty_response: dict[str, Any] = {"data": {"getUserByEmail": {"items": []}}}
-        mock_request = AsyncMock(return_value=empty_response)
-        user = User(mock_request, "unknown@example.com")
-
-        result = await user.get_info()
-
-        assert result is None
 
 
 class TestSessionManagement:
