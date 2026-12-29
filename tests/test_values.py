@@ -1,0 +1,193 @@
+"""The app's allowed values and the Celsius conversion (seam 2, values.py).
+
+Expected values are the app's own tables, copied from docs/reference/
+apk-5.1.1.md §4, never recomputed the way the code computes them.
+"""
+
+from __future__ import annotations
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from aiorinnai import RinnaiValidationError, TemperatureUnit, Timezone, values
+
+# OverviewFragment's full wheel, °F (apk-5.1.1.md §4).
+APP_WHEEL = (
+    98, 100, 102, 104, 106, 108, 110, 115, 120, 125, 130,
+    135, 140, 145, 150, 155, 160, 165, 170, 175, 180, 185,
+)  # fmt: skip
+
+# What the app shows for each wheel value in Celsius, round((F-32)*5/9),
+# worked by hand: 98 °F is 36.67 °C, shown as 37.
+APP_CELSIUS = (
+    37, 38, 39, 40, 41, 42, 43, 46, 49, 52, 54,
+    57, 60, 63, 66, 68, 71, 74, 77, 79, 82, 85,
+)  # fmt: skip
+
+
+def test_the_wheel_is_the_apps() -> None:
+    assert values.TEMPERATURES == APP_WHEEL
+
+
+def test_with_no_limits_the_options_are_the_apps_defaults_98_to_140() -> None:
+    assert values.temperature_options(None, None) == (
+        98, 100, 102, 104, 106, 108, 110, 115, 120, 125, 130, 135, 140,
+    )  # fmt: skip
+
+
+def test_the_options_are_limited_to_the_water_heaters_own_limits() -> None:
+    assert values.temperature_options(110, 160) == (
+        110, 115, 120, 125, 130, 135, 140, 145, 150, 155, 160,
+    )  # fmt: skip
+
+
+def test_one_missing_limit_falls_back_to_its_own_default() -> None:
+    assert values.temperature_options(120, None) == (120, 125, 130, 135, 140)
+    assert values.temperature_options(None, 102) == (98, 100, 102)
+
+
+def test_limits_between_wheel_values_keep_only_the_values_inside() -> None:
+    assert values.temperature_options(99, 112) == (100, 102, 104, 106, 108, 110)
+
+
+@given(
+    st.one_of(st.none(), st.integers(-50, 250)),
+    st.one_of(st.none(), st.integers(-50, 250)),
+)
+def test_options_are_the_wheel_values_within_the_limits(
+    minimum: int | None, maximum: int | None
+) -> None:
+    """Invariant: an option is on the wheel, and inside both limits."""
+    options = values.temperature_options(minimum, maximum)
+    low = 98 if minimum is None else minimum
+    high = 140 if maximum is None else maximum
+    assert options == tuple(t for t in APP_WHEEL if low <= t <= high)
+
+
+@pytest.mark.parametrize(
+    ("fahrenheit", "celsius"), list(zip(APP_WHEEL, APP_CELSIUS, strict=True))
+)
+def test_celsius_is_what_the_app_shows(fahrenheit: int, celsius: int) -> None:
+    assert values.celsius(fahrenheit) == celsius
+
+
+@given(st.integers(-1000, 1000))
+def test_celsius_rounds_to_the_nearest_degree(fahrenheit: int) -> None:
+    """Invariant: the result is within half a degree of the exact conversion."""
+    exact = (fahrenheit - 32) * 5 / 9
+    assert abs(values.celsius(fahrenheit) - exact) <= 0.5
+
+
+def test_a_fahrenheit_option_is_returned_as_the_tables_value() -> None:
+    options = values.temperature_options(None, None)
+    result = values.checked_temperature(120.0, TemperatureUnit.FAHRENHEIT, options)
+    assert result == 120
+    assert type(result) is int
+
+
+@pytest.mark.parametrize(
+    ("fahrenheit", "celsius"), list(zip(APP_WHEEL, APP_CELSIUS, strict=True))
+)
+def test_a_celsius_option_converts_to_its_fahrenheit_wheel_value(
+    fahrenheit: int, celsius: int
+) -> None:
+    result = values.checked_temperature(celsius, TemperatureUnit.CELSIUS, APP_WHEEL)
+    assert result == fahrenheit
+
+
+@given(st.sampled_from(APP_WHEEL))
+def test_celsius_round_trips_through_the_options(fahrenheit: int) -> None:
+    """Invariant: every option, shown in Celsius, converts back to itself."""
+    shown = values.celsius(fahrenheit)
+    assert (
+        values.checked_temperature(shown, TemperatureUnit.CELSIUS, APP_WHEEL)
+        == fahrenheit
+    )
+
+
+@pytest.mark.parametrize(
+    ("temperature", "unit"),
+    [
+        (121, TemperatureUnit.FAHRENHEIT),  # between wheel values
+        (120.5, TemperatureUnit.FAHRENHEIT),  # never rounded
+        (145, TemperatureUnit.FAHRENHEIT),  # above the default maximum
+        (96, TemperatureUnit.FAHRENHEIT),  # below the wheel
+        (120, TemperatureUnit.CELSIUS),  # a Fahrenheit value given as Celsius
+        (48, TemperatureUnit.CELSIUS),  # between shown values (46 and 49)
+        (48.9, TemperatureUnit.CELSIUS),  # never rounded
+        (63, TemperatureUnit.CELSIUS),  # 145 °F, above the default maximum
+    ],
+)
+def test_a_temperature_off_the_options_raises_the_validation_error(
+    temperature: float, unit: TemperatureUnit
+) -> None:
+    options = values.temperature_options(None, None)
+    with pytest.raises(RinnaiValidationError):
+        values.checked_temperature(temperature, unit, options)
+
+
+@given(st.integers(-100, 300).filter(lambda c: c not in APP_CELSIUS))
+def test_a_celsius_value_the_app_never_shows_is_refused(celsius: int) -> None:
+    """Invariant: only a Celsius value the app shows for an option is accepted."""
+    with pytest.raises(RinnaiValidationError):
+        values.checked_temperature(celsius, TemperatureUnit.CELSIUS, APP_WHEEL)
+
+
+def test_the_duration_tables_are_the_apps() -> None:
+    assert values.RWM200_DURATIONS == (5, 15, 30, 45, 60)
+    assert values.CONTROL_R_DURATIONS == (5, 15, 30, 60, 120, 240, 360)
+
+
+def test_a_duration_option_is_returned_as_the_tables_value() -> None:
+    result = values.checked_duration(15.0, values.RWM200_DURATIONS)
+    assert result == 15
+    assert type(result) is int
+
+
+@pytest.mark.parametrize("duration", [0, 1, 10, 15.5, 120, -5, True])
+def test_a_duration_off_the_rwm200_options_raises_the_validation_error(
+    duration: float,
+) -> None:
+    with pytest.raises(RinnaiValidationError):
+        values.checked_duration(duration, values.RWM200_DURATIONS)
+
+
+@given(st.integers(-1000, 1000))
+def test_only_a_listed_duration_is_accepted(duration: int) -> None:
+    """Invariant: a duration passes exactly when the table lists it."""
+    table = values.CONTROL_R_DURATIONS
+    if duration in table:
+        assert values.checked_duration(duration, table) == duration
+    else:
+        with pytest.raises(RinnaiValidationError):
+            values.checked_duration(duration, table)
+
+
+def test_the_timezones_are_the_apps_twelve() -> None:
+    assert {zone.name: zone.value for zone in Timezone} == {
+        "EASTERN": "EST5EDT,M3.2.0,M11.1.0",
+        "CENTRAL": "CST6CDT,M3.2.0,M11.1.0",
+        "MOUNTAIN": "MST7MDT,M3.2.0,M11.1.0",
+        "PACIFIC": "PST8PDT,M3.2.0,M11.1.0",
+        "ALASKA": "AKST9AKDT,M3.2.0,M11.1.0",
+        "HAWAII": "HAW10",
+        "ATLANTIC": "AST4ADT,M4.1.0/00:01:00,M10.5.0/00:01:00",
+        "NEWFOUNDLAND": "NST+3:30NDT+2:30,M3.2.0/00:01:00,M11.1.0/00:01:00",
+        "ARIZONA": "MST7",
+        "PUERTO_RICO": "AST4",
+        "GUAM": "ChST-10",
+        "SAMOA": "WST11",
+    }
+
+
+def test_a_timezone_from_the_list_is_accepted_as_a_plain_string() -> None:
+    assert values.checked_timezone("HAW10") is Timezone.HAWAII
+
+
+@pytest.mark.parametrize(
+    "timezone", ["", "America/Chicago", "CST6CDT", "est5edt,m3.2.0,m11.1.0", "UTC"]
+)
+def test_a_timezone_off_the_list_raises_the_validation_error(timezone: str) -> None:
+    with pytest.raises(RinnaiValidationError):
+        values.checked_timezone(timezone)

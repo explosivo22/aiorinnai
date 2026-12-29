@@ -22,6 +22,12 @@ from aiorinnai.errors import (
 from aiorinnai.graphql import DEVICE_BY_USER, GET_DEVICE, GET_USER_BY_EMAIL
 from aiorinnai.models import Account, ModuleStatus, WaterHeater, parse
 from aiorinnai.transport import Transport
+from aiorinnai.values import (
+    TemperatureUnit,
+    checked_duration,
+    checked_temperature,
+    checked_timezone,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -249,6 +255,189 @@ class RinnaiClient:
             )
         status = await self._module_status(water_heater_id)
         return parse(WaterHeater, {**record, "module": status}, "a Water Heater")
+
+    async def set_temperature(
+        self,
+        water_heater: WaterHeater,
+        *,
+        temperature: float,
+        unit: TemperatureUnit = TemperatureUnit.FAHRENHEIT,
+    ) -> None:
+        """Set the Water Heater's target temperature, as the app does.
+
+        Sends the app's payload: priority status on, and the set-point in °F.
+        The cloud may report the old set-point for a few minutes afterwards.
+
+        Args:
+            water_heater: The Water Heater to change.
+            temperature: One of ``water_heater.temperature_options``; or, in
+                Celsius, one of those as the app shows it in Celsius
+                (``round((F - 32) * 5 / 9)``, so 49 °C is 120 °F).
+            unit: The unit ``temperature`` is in.
+
+        Raises:
+            RinnaiValidationError: The Water Heater does not offer
+                ``temperature``; nothing was sent.
+            RinnaiAuthenticationError: The tokens were refused; sign in again.
+            RinnaiConnectionError: The Rinnai cloud could not be reached.
+            RinnaiApiError: The Rinnai cloud rejected the command.
+        """
+        fahrenheit = checked_temperature(
+            temperature, unit, water_heater.temperature_options
+        )
+        await self._set_shadow(
+            water_heater,
+            {"set_priority_status": True, "set_domestic_temperature": fahrenheit},
+        )
+
+    async def start_recirculation(
+        self, water_heater: WaterHeater, *, duration: int | None = None
+    ) -> None:
+        """Start Recirculation, as the app's start button does.
+
+        Sends only the app's start payload. With ``duration``, first sets the
+        duration exactly as `set_recirculation_duration` does, then starts,
+        as a user of the app would; when setting the duration fails, nothing
+        is started. The cloud may report the old state for a few minutes.
+
+        Args:
+            water_heater: The Water Heater to change.
+            duration: Minutes to run, one of
+                ``water_heater.recirculation_duration_options``; or None to
+                keep the duration already set.
+
+        Raises:
+            RinnaiValidationError: The Module does not offer ``duration``;
+                nothing was sent.
+            RinnaiAuthenticationError: The tokens were refused; sign in again.
+            RinnaiConnectionError: The Rinnai cloud could not be reached.
+            RinnaiApiError: The Rinnai cloud rejected the command.
+        """
+        if duration is not None:
+            await self.set_recirculation_duration(water_heater, duration=duration)
+        await self._set_shadow(water_heater, {"set_recirculation_enabled": True})
+
+    async def stop_recirculation(self, water_heater: WaterHeater) -> None:
+        """Stop Recirculation, as the app's stop button does.
+
+        The cloud may report the old state for a few minutes afterwards.
+
+        Raises:
+            RinnaiAuthenticationError: The tokens were refused; sign in again.
+            RinnaiConnectionError: The Rinnai cloud could not be reached.
+            RinnaiApiError: The Rinnai cloud rejected the command.
+        """
+        await self._set_shadow(water_heater, {"set_recirculation_enabled": False})
+
+    async def set_recirculation_duration(
+        self, water_heater: WaterHeater, *, duration: int
+    ) -> None:
+        """Set how long Recirculation runs. This also stops Recirculation.
+
+        Sends the app's payload, which sets the duration and turns
+        Recirculation off together; start it again with `start_recirculation`.
+        The cloud may report the old duration for a few minutes afterwards.
+
+        Args:
+            water_heater: The Water Heater to change.
+            duration: Minutes, one of
+                ``water_heater.recirculation_duration_options``.
+
+        Raises:
+            RinnaiValidationError: The Module does not offer ``duration``;
+                nothing was sent.
+            RinnaiAuthenticationError: The tokens were refused; sign in again.
+            RinnaiConnectionError: The Rinnai cloud could not be reached.
+            RinnaiApiError: The Rinnai cloud rejected the command.
+        """
+        minutes = checked_duration(
+            duration, water_heater.recirculation_duration_options
+        )
+        await self._set_shadow(
+            water_heater,
+            {"recirculation_duration": minutes, "set_recirculation_enabled": False},
+        )
+
+    async def set_vacation_mode(
+        self, water_heater: WaterHeater, *, enabled: bool
+    ) -> None:
+        """Turn Vacation Mode on or off, as the app does.
+
+        On sends the app's holiday flag. Off clears it and enables the
+        Recirculation Schedules again, as the app's payload does. The cloud
+        may report the old state for a few minutes afterwards.
+
+        Raises:
+            RinnaiAuthenticationError: The tokens were refused; sign in again.
+            RinnaiConnectionError: The Rinnai cloud could not be reached.
+            RinnaiApiError: The Rinnai cloud rejected the command.
+        """
+        desired: JSONObject = (
+            {"schedule_holiday": True}
+            if enabled
+            else {"schedule_holiday": False, "schedule_enabled": True}
+        )
+        await self._set_shadow(water_heater, desired)
+
+    async def set_operation_enabled(
+        self, water_heater: WaterHeater, *, enabled: bool
+    ) -> None:
+        """Turn the Water Heater on or off. Unverified: the official app never does.
+
+        Sends ``set_operation_enabled``, which the cloud's shadow model holds
+        but no screen of the official app writes (apk-5.1.1.md §4). 0.5.1
+        sent it too; whether the Water Heater obeys is not proven.
+
+        Raises:
+            RinnaiAuthenticationError: The tokens were refused; sign in again.
+            RinnaiConnectionError: The Rinnai cloud could not be reached.
+            RinnaiApiError: The Rinnai cloud rejected the command.
+        """
+        await self._set_shadow(water_heater, {"set_operation_enabled": enabled})
+
+    async def request_maintenance_retrieval(self, water_heater: WaterHeater) -> None:
+        """Ask the Module for fresh diagnostic values, as the app's status screen does.
+
+        The values arrive in the Water Heater's ``info`` on a later read.
+
+        Raises:
+            RinnaiAuthenticationError: The tokens were refused; sign in again.
+            RinnaiConnectionError: The Rinnai cloud could not be reached.
+            RinnaiApiError: The Rinnai cloud rejected the command.
+        """
+        await self._set_shadow(water_heater, {"do_maintenance_retrieval": True})
+
+    async def set_timezone(self, water_heater: WaterHeater, *, timezone: str) -> None:
+        """Set the Water Heater's timezone, which its schedules run by.
+
+        Args:
+            water_heater: The Water Heater to change.
+            timezone: A `Timezone`, or the POSIX string of one.
+
+        Raises:
+            RinnaiValidationError: ``timezone`` is not one the app offers;
+                nothing was sent.
+            RinnaiAuthenticationError: The tokens were refused; sign in again.
+            RinnaiConnectionError: The Rinnai cloud could not be reached.
+            RinnaiApiError: The Rinnai cloud rejected the command.
+        """
+        zone = checked_timezone(timezone)
+        await self._set_shadow(water_heater, {"timezone": zone.value})
+
+    async def _set_shadow(self, water_heater: WaterHeater, desired: JSONObject) -> None:
+        """Send a command: PATCH the desired state to the Water Heater's shadow.
+
+        The app's ``updateDeviceShadow`` (apk-5.1.1.md §2.2, §4): the ID token
+        as Bearer, the desired attributes as a JSON body, and any HTTP 200 is
+        success; its body says nothing more.
+        """
+        thing_name = quote(water_heater.thing_name, safe="")
+        await self._transport.request(
+            "PATCH",
+            f"{SHADOW_API_URL}/thing/{thing_name}/shadow",
+            body=desired,
+            tokens=self._auth,
+        )
 
     async def _module_status(self, water_heater_id: str) -> ModuleStatus:
         """Read a Module's connection with the app's shadow-by-serial read.

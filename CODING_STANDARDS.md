@@ -409,8 +409,6 @@ Sources:
 - mypy: [`--strict` flag list](https://mypy.readthedocs.io/en/stable/command_line.html#cmdoption-mypy-strict), [`--warn-unreachable`](https://mypy.readthedocs.io/en/stable/command_line.html#cmdoption-mypy-warn-unreachable), [optional error codes](https://mypy.readthedocs.io/en/stable/error_code_list2.html)
 - [pytest configuration](https://docs.pytest.org/en/stable/reference/customize.html)
 
-During the rebuild (spec 0001), `pyproject.toml` may also carry `LEGACY` lists that exempt old 0.5.1 files from these gates. They only shrink: each slice removes the files it replaces.
-
 Rules for using the tools:
 1. CI MUST run `ruff format --check`, `ruff check`, `mypy` and `pytest` on every supported Python version. All four must pass before merge.
 2. Every `# noqa` MUST name its codes and say why (`# noqa: S105 - public Cognito client id`). Ruff's `PGH004` flags blanket `noqa`, and `RUF100` flags stale ones. [PGH004](https://docs.astral.sh/ruff/rules/blanket-noqa/), [RUF100](https://docs.astral.sh/ruff/rules/unused-noqa/)

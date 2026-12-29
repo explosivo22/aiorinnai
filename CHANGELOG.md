@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- `RinnaiClient`, the single client that will replace `API`. It takes an optional `aiohttp` session, which it never closes, and works as an async context manager. Its request methods arrive in later releases on the way to 0.6.0.
+- `RinnaiClient`, the single client that replaces `API`. It takes an optional `aiohttp` session, which it never closes, and works as an async context manager.
 - `RinnaiClient.sign_in(email, password)` signs in as the official app does: Cognito SRP through the app's current app client, with its secret hash, in pure asyncio over the supplied session. No boto3 or pycognito call is made.
 - `RinnaiClient(tokens=..., on_tokens_updated=...)` stays signed in from saved tokens alone. It refreshes the ID token within 5 minutes of its expiry, one refresh at a time, and refreshes once more when a request is answered 401. The callback receives the new `Tokens` after every sign-in and refresh. Tokens from the old app client keep refreshing through it until the next sign-in.
 - `RinnaiClient.tokens` and `RinnaiClient.account_id` (the Account's Cognito `sub`). `Tokens` and `TokensCallback` are exported.
@@ -16,19 +16,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `RinnaiClient.get_account()`, `get_water_heaters()` and `get_water_heater(id)` read the Account and its Water Heaters with the app's own GraphQL operations, following every page, plus the app's Module read for online status and the Module model. As in the app, a Module read the cloud refuses means that Water Heater is offline. No Account record or an unknown Water Heater raises `RinnaiNotFoundError`; GraphQL errors and unreadable responses raise `RinnaiApiError`.
 - Typed, frozen snapshots: `Account`, `WaterHeater`, `WaterHeaterInfo`, `WaterHeaterShadow` and `ModuleStatus`, with `AccountRole` and `ModuleModel`. Flow, combustion hours, pump hours and fan current are scaled as the app scales them, and each keeps its raw value. Each snapshot keeps the cloud's response in `raw`, out of `repr` and equality.
 - `SENSITIVE_KEYS`, the keys to redact from `raw` before showing it in diagnostics.
+- Commands, each sending exactly the official app's payload to the app's shadow URL, with the ID token as Bearer: `set_temperature`, `start_recirculation`, `stop_recirculation`, `set_recirculation_duration` (which, as in the app, also stops Recirculation), `set_vacation_mode`, `request_maintenance_retrieval` and `set_timezone`. `set_operation_enabled` turns the Water Heater on or off; the official app never sends it, so it is unverified. Each takes a `WaterHeater`, returns `None` and raises on failure.
+- `WaterHeater.temperature_options` and `WaterHeater.recirculation_duration_options`: the values the app offers for that Water Heater and its Module. A command given any other value raises `RinnaiValidationError` before anything is sent; nothing is rounded or clamped. A Celsius temperature is accepted when it is one of the options as the app shows it in Celsius.
+- `Timezone`, the app's 12 timezones as POSIX strings, and `TemperatureUnit` as a `StrEnum`.
 - A new error tree. `RinnaiAuthenticationError` (with `RinnaiInvalidCredentialsError`, `RinnaiAccountNotFoundError`, `RinnaiAccountNotConfirmedError` and `RinnaiPasswordResetRequiredError`), `RinnaiConnectionError` (with `RinnaiRateLimitError`), `RinnaiApiError` (with `RinnaiNotFoundError`) and `RinnaiValidationError` all derive from `RinnaiError`.
 
 ### Changed
 
 - **Breaking:** Python 3.12 or later is required.
-- **Breaking:** the 0.5.1 errors are no longer in `aiorinnai.errors`, and its constants are no longer in `aiorinnai.const`. Import the errors from `aiorinnai`, which still exports all of them.
-- mashumaro is now a dependency.
+- **Breaking:** the 0.5.1 constants are no longer in `aiorinnai.const`.
+- mashumaro is now a dependency. pycognito, boto3, botocore and attrs no longer are: the runtime dependencies are aiohttp and mashumaro only.
 - The package is built with hatchling. The source distribution now includes the tests.
-- `RinnaiError` is now the base of the new error tree. The 0.5.1 errors still derive from it, so `except RinnaiError` catches both.
+- `RinnaiError` is now the base of the new error tree.
 
 ### Removed
 
 - **Breaking:** `api.user`, `User`, `Device.get_info` and the `UserInfo`, `DeviceInfo` and `ShadowData` types. Use `RinnaiClient`'s reads and models instead.
+- **Breaking:** the 0.5.1 `API`, `Device` and `APIResponse`, and the 0.5.1 errors (`CloudError`, `Unauthenticated`, `RequestError`, `UnknownError`, `UserExists`, `UserNotFound`, `UserNotConfirmed`, `PasswordChangeRequired` and `AWS_EXCEPTIONS`). Use `RinnaiClient` and the `Rinnai*Error` tree; MIGRATION.md maps each one.
+- **Breaking:** `TemperatureUnit.celsius_to_fahrenheit` and `fahrenheit_to_celsius`.
 - The `setup.py` shim. Install with a PEP 517 front end such as pip.
 
 [Unreleased]: https://github.com/explosivo22/aiorinnai/compare/0.5.1...HEAD

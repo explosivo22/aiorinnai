@@ -5,14 +5,15 @@
 ## Requirements
 
 - **Python 3.12 or later.** 0.5.1 supported 3.11. Home Assistant already requires a newer Python, so the integration needs no change.
+- **Only aiohttp and mashumaro at runtime.** pycognito, boto3, botocore and attrs are no longer dependencies, so nothing runs in an executor. If the integration imported any of them itself, it must now list them in its own `manifest.json`.
 
 ## API changes
 
-The 0.5.1 `API` and its `api.device` commands still work and still raise the 0.5.1 errors. Each later slice replaces part of them; this guide follows. **Breaking now:** `api.user` and `Device.get_info` are gone; read state through `RinnaiClient` instead (see [Reading state](#reading-state)).
+**Breaking now:** the 0.5.1 `API`, `api.user`, `api.device`, `Device`, `APIResponse` and the 0.5.1 errors are gone. `RinnaiClient` signs in, reads state and sends the commands; [Commands](#commands) maps each `api.device` call. Recirculation Schedules, Alerts, Firmware Update and the account flows arrive in later slices.
 
 ### Client
 
-`RinnaiClient` will replace `API`. So far it takes its options, signs in and reads state; its commands arrive slice by slice.
+`RinnaiClient` replaces `API`.
 
 | 0.5.1 | 0.6.0 |
 |---|---|
@@ -119,11 +120,37 @@ async_redact_data(water_heater.raw, SENSITIVE_KEYS)
 
 **Cloud lag.** The cloud may report the old value for a few minutes after a command; the app shows its own cached value for 5 minutes. The library caches nothing.
 
+### Commands
+
+Every command takes the `WaterHeater` snapshot, not a dict, and sends exactly the app's payload to the app's shadow URL (`PATCH https://prod.iotapi-rinnai.us/old/thing/{thing_name}/shadow`, the ID token as Bearer). It returns `None` and raises on failure: there is no `APIResponse` to check. Arguments are checked against what the app offers before anything is sent; a value it does not offer raises `RinnaiValidationError` (a `ValueError`), and is never rounded or clamped.
+
+| 0.5.1 | 0.6.0 |
+|---|---|
+| `await api.device.set_temperature(dev, temp, unit=TemperatureUnit.FAHRENHEIT)`; any 100–140 °F | `await client.set_temperature(water_heater, temperature=120)`; one of `water_heater.temperature_options` |
+| `set_temperature(dev, 49, TemperatureUnit.CELSIUS)`; any 38–60 °C, rounded | `client.set_temperature(water_heater, temperature=49, unit=TemperatureUnit.CELSIUS)`: one of the options as the app shows it in Celsius, `round((F - 32) * 5 / 9)`, so 49 °C sends 120 °F and 48 °C is refused |
+| `await api.device.start_recirculation(dev, duration)`: sent the duration *as a string* with `set_recirculation_enabled: true`, a payload the app never sends; any 1–60 | `await client.start_recirculation(water_heater, duration=15)` sets the duration as the app does, then starts, in two PATCHes. `start_recirculation(water_heater)` starts with the duration already set, sending only the app's start payload. |
+| none | `await client.set_recirculation_duration(water_heater, duration=15)`: the app's own duration command. **It also stops Recirculation**, as in the app. |
+| `await api.device.stop_recirculation(dev)` | `await client.stop_recirculation(water_heater)` |
+| `await api.device.enable_vacation_mode(dev)` | `await client.set_vacation_mode(water_heater, enabled=True)` |
+| `await api.device.disable_vacation_mode(dev)` | `await client.set_vacation_mode(water_heater, enabled=False)`; as in the app, this also re-enables the Recirculation Schedules |
+| `await api.device.turn_on(dev)`, `turn_off(dev)` | `await client.set_operation_enabled(water_heater, enabled=True)` or `False`. **Unverified:** the official app never sends this; keep it out of anything users rely on until the smoke test proves it. |
+| `await api.device.do_maintenance_retrieval(dev)` | `await client.request_maintenance_retrieval(water_heater)`; fresh values arrive in `info` on a later read |
+| none | `await client.set_timezone(water_heater, timezone=Timezone.CENTRAL)`: one of the app's 12 `Timezone`s, or its POSIX string |
+| `TemperatureUnit.celsius_to_fahrenheit()`, `fahrenheit_to_celsius()` | gone: `TemperatureUnit` is now a `StrEnum` naming the unit of an argument; Home Assistant converts units itself |
+
+**Allowed values for selectors.** Offer exactly these, and the commands will never refuse them:
+
+- `water_heater.temperature_options`: the app's wheel in °F (98–110 in steps of 2, then 110–185 in steps of 5), limited to the shadow's `minimum_domestic_temperature`/`maximum_domestic_temperature`, or to 98–140 when the shadow reports none. Use its first and last values as the entity's `min_temp`/`max_temp`. A value between them, such as 121, is refused.
+- `water_heater.recirculation_duration_options`: 5, 15, 30, 45, 60 on an RWM200; 5, 15, 30, 60, 120, 240, 360 on any other Module. The integration's default of 5 minutes is valid on both. While the Module is offline its model is unknown, so these are the Control-R durations, as in the app.
+- `Timezone`: the app's 12 timezones.
+
+Errors map as for reads: `RinnaiValidationError` → `ServiceValidationError`; `RinnaiAuthenticationError` → `ConfigEntryAuthFailed`, or start reauth; `RinnaiConnectionError` and `RinnaiApiError` → `HomeAssistantError`. A command answered 401 is refreshed and sent once more; a timeout is retried once, which is harmless, as every command sets state.
+
 ### Errors
 
-Import every error from `aiorinnai`, never from a submodule. Every new error derives from `RinnaiError`, and so do the 0.5.1 errors while they remain.
+Import every error from `aiorinnai`, never from a submodule. Every error derives from `RinnaiError`.
 
-**Breaking now:** `aiorinnai.errors` holds only the new errors, and `aiorinnai.const` only the app's endpoints. The integration's `from aiorinnai.errors import RequestError, UnknownError, …` in `__init__.py`, `config_flow.py` and `device.py` fails. Import the same names from `aiorinnai` instead; every 0.5.1 error is still exported there. `from aiorinnai.api import Unauthenticated` still works but should move too.
+**Breaking now:** the 0.5.1 errors are gone, with the `API` that raised them. The integration's `from aiorinnai.errors import RequestError, UnknownError, PasswordChangeRequired, UserNotConfirmed, UserNotFound` (in `__init__.py`, `config_flow.py` and `device.py`), `from aiorinnai.api import API, Unauthenticated` and `from aiorinnai import API` all fail. Catch the errors in the right-hand column below instead. `aiorinnai.const` holds only the app's endpoints.
 
 | 0.5.1 | 0.6.0 | Raise in Home Assistant |
 |---|---|---|
@@ -139,6 +166,6 @@ Import every error from `aiorinnai`, never from a submodule. Every new error der
 | `None` or an empty result for an unknown Water Heater or Account | `RinnaiNotFoundError` (a `RinnaiApiError`) | `UpdateFailed`; in the config flow, abort |
 | `ValueError` for a bad argument | `RinnaiValidationError` (still a `ValueError`) | `ServiceValidationError` |
 | `CloudError` (base of the Cognito errors) | `RinnaiAuthenticationError` covers the sign-in failures; there is no single replacement | |
-| `UserExists`, `AWS_EXCEPTIONS` | removed with the slices that replace their raisers (sign-up arrives with the account flows) | |
+| `UserExists`, `AWS_EXCEPTIONS` | removed; sign-up arrives with the account flows | |
 
 Catch the most specific class first. `RinnaiRateLimitError` is a `RinnaiConnectionError` and `RinnaiNotFoundError` is a `RinnaiApiError`.

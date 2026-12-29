@@ -21,15 +21,18 @@ MIGRATION = ROOT / "MIGRATION.md"
 # (module, name) pairs the integration imports that no longer resolve, each
 # recorded in MIGRATION.md. The list only shrinks once the integration moves.
 KNOWN_BREAKS: frozenset[tuple[str, str]] = frozenset(
-    # Slice 2 moved the 0.5.1 errors to legacy_errors.py.
-    ("aiorinnai.errors", name)
-    for name in (
-        "PasswordChangeRequired",
-        "RequestError",
-        "UnknownError",
-        "UserNotConfirmed",
-        "UserNotFound",
-    )
+    {
+        # Slice 5 removed the 0.5.1 API and its errors; RinnaiClient and the
+        # Rinnai*Error tree replace them.
+        ("aiorinnai", "API"),
+        ("aiorinnai.api", "API"),
+        ("aiorinnai.api", "Unauthenticated"),
+        ("aiorinnai.errors", "PasswordChangeRequired"),
+        ("aiorinnai.errors", "RequestError"),
+        ("aiorinnai.errors", "UnknownError"),
+        ("aiorinnai.errors", "UserNotConfirmed"),
+        ("aiorinnai.errors", "UserNotFound"),
+    }
 )
 
 

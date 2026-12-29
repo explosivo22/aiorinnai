@@ -88,19 +88,19 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 
 ### Temperature
 
-49. As an integration developer, I want to set the **Water Heater**'s temperature, sending exactly the app's payload, so that it behaves as in the app.
-50. As an integration developer, I want the list of temperatures the app would offer for this heater (98–110 °F in steps of 2, 110–185 °F in steps of 5, limited to the heater's own min/max, defaulting to 98–140), so that a selector shows only valid choices.
-51. As an integration developer, I want to give a temperature in Celsius and have it converted to Fahrenheit and checked against the same allowed values, so that metric users are supported.
-52. As an integration developer, I want a temperature outside the allowed values to raise a validation error before anything is sent, so that the service call fails clearly.
+49. As an integration developer, I want to set the **Water Heater**'s temperature, sending exactly the app's payload, so that it behaves as in the app. ✅ slice 5
+50. As an integration developer, I want the list of temperatures the app would offer for this heater (98–110 °F in steps of 2, 110–185 °F in steps of 5, limited to the heater's own min/max, defaulting to 98–140), so that a selector shows only valid choices. ✅ slice 5 (`WaterHeater.temperature_options`)
+51. As an integration developer, I want to give a temperature in Celsius and have it converted to Fahrenheit and checked against the same allowed values, so that metric users are supported. ✅ slice 5 (a Celsius value must be an option as the app shows it, `round((F - 32) * 5 / 9)`)
+52. As an integration developer, I want a temperature outside the allowed values to raise a validation error before anything is sent, so that the service call fails clearly. ✅ slice 5
 
 ### Recirculation
 
-53. As an integration developer, I want to start **Recirculation**, sending only the app's start payload, so that it behaves as in the app.
-54. As an integration developer, I want to start **Recirculation** with a duration in one call, so that I keep the convenience 0.5.1 gave me.
-55. As an integration developer, I want to stop **Recirculation**, so that I can end it early.
-56. As an integration developer, I want to set the **Recirculation** duration as its own command, with the app's payload, so that it matches the app. I also need to know that this stops **Recirculation**.
-57. As an integration developer, I want the allowed durations for this **Module** (5/15/30/45/60 minutes for RWM200, 5/15/30/60/120/240/360 otherwise), so that a selector offers only valid choices.
-58. As an integration developer, I want a duration outside the allowed values to raise a validation error before anything is sent, so that the service call fails clearly.
+53. As an integration developer, I want to start **Recirculation**, sending only the app's start payload, so that it behaves as in the app. ✅ slice 5
+54. As an integration developer, I want to start **Recirculation** with a duration in one call, so that I keep the convenience 0.5.1 gave me. ✅ slice 5 (the app's duration command, then its start command)
+55. As an integration developer, I want to stop **Recirculation**, so that I can end it early. ✅ slice 5
+56. As an integration developer, I want to set the **Recirculation** duration as its own command, with the app's payload, so that it matches the app. I also need to know that this stops **Recirculation**. ✅ slice 5
+57. As an integration developer, I want the allowed durations for this **Module** (5/15/30/45/60 minutes for RWM200, 5/15/30/60/120/240/360 otherwise), so that a selector offers only valid choices. ✅ slice 5 (`WaterHeater.recirculation_duration_options`)
+58. As an integration developer, I want a duration outside the allowed values to raise a validation error before anything is sent, so that the service call fails clearly. ✅ slice 5
 
 ### Recirculation Schedules
 
@@ -115,11 +115,11 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 
 ### Vacation Mode, operation, maintenance and timezone
 
-67. As an integration developer, I want to turn **Vacation Mode** on and off with the app's exact payloads, so that it behaves as in the app.
-68. As an integration developer, I want to turn the **Water Heater** on and off, documented as a command the official app doesn't send, so that I keep the 0.5.1 feature while knowing its risk.
-69. As an integration developer, I want to request a **Maintenance Retrieval**, so that the next read has fresh diagnostic values, as the app's status screen does.
-70. As an integration developer, I want to set the **Water Heater**'s timezone from the app's list, so that schedules run at the right local time.
-71. As an integration developer, I want a timezone outside that list to raise a validation error, so that the heater never gets a timezone it can't use.
+67. As an integration developer, I want to turn **Vacation Mode** on and off with the app's exact payloads, so that it behaves as in the app. ✅ slice 5 (on sends the holiday flag alone, as the app's TimerFragment does)
+68. As an integration developer, I want to turn the **Water Heater** on and off, documented as a command the official app doesn't send, so that I keep the 0.5.1 feature while knowing its risk. ✅ slice 5 (`set_operation_enabled`)
+69. As an integration developer, I want to request a **Maintenance Retrieval**, so that the next read has fresh diagnostic values, as the app's status screen does. ✅ slice 5 (`request_maintenance_retrieval`)
+70. As an integration developer, I want to set the **Water Heater**'s timezone from the app's list, so that schedules run at the right local time. ✅ slice 5 (`Timezone`)
+71. As an integration developer, I want a timezone outside that list to raise a validation error, so that the heater never gets a timezone it can't use. ✅ slice 5
 
 ### Alerts
 
@@ -163,7 +163,7 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 97. As a script author, I want the client to work as an async context manager with its own session when I supply none, so that quick scripts stay short. ✅ slice 2 (creating and closing its own session is tested at the transport, and through the reads in slice 4)
 98. As an integration developer, I want an honest library user agent, so that Rinnai can see the traffic is from aiorinnai. ✅ slice 2
 99. As a user who pastes logs into public issues, I want no password, token, secret hash or Authorization header in any log line, repr or error message, so that my **Account** stays safe. ✅ slice 3 for sign-in and refresh, slice 4 for the reads (later request paths add their own tests)
-100. As an integration developer, I want to know the cloud may show the old value for a few minutes after a command, so that I can show the new state optimistically. The library itself caches nothing.
+100. As an integration developer, I want to know the cloud may show the old value for a few minutes after a command, so that I can show the new state optimistically. The library itself caches nothing. ✅ slice 5 (in each command's docstring and MIGRATION.md)
 
 ### Maintainers and contributors
 
@@ -173,7 +173,7 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 104. As the integration maintainer, I want the guide to list the new features and options I can expose as entities, so that the integration can reach parity with the app.
 105. As the integration maintainer, I want the guide updated in the same commit as each change, so that it always matches the branch.
 106. As the library maintainer, I want a smoke script that reads credentials from environment variables and exercises sign-in, reads and a harmless command against my real **Account**, so that I can confirm the new app client, the new host and on/off before release.
-107. As the library maintainer, I want only boto3-free, pycognito-free runtime dependencies, so that installs are small and Home Assistant's dependency rules are met.
+107. As the library maintainer, I want only boto3-free, pycognito-free runtime dependencies, so that installs are small and Home Assistant's dependency rules are met. ✅ slice 5
 108. As a contributor or coding agent, I want the agent guidance, the README and the coding standards to describe the rewritten library, so that guidance matches the code.
 109. As the library maintainer, I want IDE state, the setup.py shim, the duplicate pytest config and stray build output removed, so that the repo holds only what it needs. ✅ slice 1
 110. As the library maintainer, I want CI to type-check strictly, lint, test on Python 3.12–3.14 at 100 % line and branch coverage, and confirm the built wheel contains the typing marker, so that quality can't regress. ✅ slice 1 (except the 0.5.1 files in the `LEGACY` lists, exempt until replaced)
@@ -302,6 +302,14 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
      Stories: 49–58, 67–71, 100, and 107 once `api.py` goes.
 
      Read: apk-5.1.1.md §4 and §2.2; this spec's **Command payloads** and **Allowed values** (Implementation Decisions); CODING_STANDARDS.md §5.2.7 and §12.12.
+
+     *Landed.*
+     - `values.py` holds the app's tables: the temperature wheel, its 98–140 defaults, both duration tables and the 12 POSIX timezones (`Timezone`, a `StrEnum`), plus the checks. A check returns the table's own value, so `120.0` sends `120`, and anything else raises `RinnaiValidationError`; nothing is rounded. Celsius is accepted only as the app shows an option, `Math.round((F - 32) * 5 / 9)`, computed in integers. Every wheel value shows as a different Celsius value and none lands on a half, so each accepted Celsius value names exactly one °F option.
+     - `WaterHeater.temperature_options` filters the wheel by the shadow's limits, each defaulting on its own when null, and `recirculation_duration_options` follows `module.model`. While the Module is offline that is Control-R, as in the app.
+     - The client sends every command through one `_set_shadow`: `PATCH {SHADOW_API_URL}/thing/{thing_name}/shadow` on the one request path, with the thing name escaped. Any HTTP 200 is success and its body is ignored, as in the app. A 401 gets its one refresh and resend; a 403 raises `RinnaiAuthenticationError`, as for any request that carries the Account's token.
+     - `start_recirculation(duration=...)` sends the app's duration command and then its start command. If the first fails, the second is not sent. Vacation Mode on sends `{"schedule_holiday": true}` alone (TimerFragment), as this spec's **Command payloads** says, not ScheduleFragment's variant, which also stops Recirculation.
+     - The 0.5.1 `API`, `Device`, `APIResponse`, its `TemperatureUnit` and its errors are gone, and so are `legacy_const.py`, `legacy_errors.py`, `types.py`, `tests/test_base.py` and every `LEGACY` list. Nothing raised the 0.5.1 errors any more. pycognito, boto3, botocore and attrs are no longer dependencies. `tests/test_integration_imports.py` records the integration's new breaks.
+     - **Left for later:** the README still documents the 0.5.1 `API` (slice 12). The live tests and the smoke script that prove on/off and the new host are slice 12.
   6. Recirculation Schedules
 
      Stories: 59–66, and 29 for schedule pages.

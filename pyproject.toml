@@ -25,16 +25,10 @@ classifiers = [
     "Operating System :: OS Independent",
     "Typing :: Typed",
 ]
-# LEGACY 0.5.1: pycognito, boto3, botocore and attrs serve the old modules only.
-# They go when the auth and models slices replace those modules; the target is
-# aiohttp and mashumaro only (spec 0001).
+# aiohttp and mashumaro only (spec 0001): nothing that blocks the event loop.
 dependencies = [
     "aiohttp>=3.9.0",
     "mashumaro>=3.15",       # frozen, slotted models (§6)
-    "pycognito>=2024.5.1",
-    "boto3>=1.34.0",
-    "botocore>=1.34.0",
-    "attrs>=23.0.0",
 ]
 
 [dependency-groups]
@@ -66,22 +60,12 @@ include = ["/aiorinnai", "/tests", "/scripts/capture_fixtures.py", "/scripts/che
 packages = ["aiorinnai"]
 
 # ---------------------------------------------------------------------------
-# Tooling: CODING_STANDARDS.md §13. Every LEGACY block below lists the 0.5.1
-# files that the strict gates do not yet cover. Each rebuild slice deletes the
-# files it replaces and removes them from every LEGACY list in the same commit.
+# Tooling: CODING_STANDARDS.md §13.
 # ---------------------------------------------------------------------------
 
 [tool.ruff]
 line-length = 88                     # formatter default; E501 stays on and the formatter wraps best-effort
 # target-version is deliberately unset: Ruff derives it from project.requires-python.
-extend-exclude = [                   # LEGACY 0.5.1
-  "aiorinnai/api.py",
-  "aiorinnai/device.py",
-  "aiorinnai/legacy_const.py",
-  "aiorinnai/legacy_errors.py",
-  "aiorinnai/types.py",
-  "tests/test_base.py",
-]
 
 [tool.ruff.lint]
 select = [
@@ -182,24 +166,6 @@ files = ["aiorinnai", "scripts", "tests"]
 # No global ignore_missing_imports. If a dependency ships no types, add a
 # [[tool.mypy.overrides]] entry for that module alone, with a comment saying why.
 
-[[tool.mypy.overrides]]
-# LEGACY 0.5.1: the old modules are not strict-typed and import untyped boto3 and
-# pycognito. ignore_errors (not exclude) because mypy still follows imports into them.
-module = [
-  "aiorinnai.api",
-  "aiorinnai.device",
-  "aiorinnai.legacy_const",
-  "aiorinnai.legacy_errors",
-  "aiorinnai.types",
-  "tests.test_base",
-]
-ignore_errors = true
-
-[[tool.mypy.overrides]]
-# LEGACY 0.5.1: untyped third-party packages imported only by the old modules.
-module = ["boto3.*", "botocore.*", "pycognito.*"]
-ignore_missing_imports = true
-
 [tool.pytest]                        # native TOML table, pytest >= 9
 strict = true
 testpaths = ["tests"]
@@ -211,13 +177,6 @@ markers = ["live: hits the real Rinnai cloud; needs RINNAI_EMAIL and RINNAI_PASS
 [tool.coverage.run]
 source = ["aiorinnai"]
 branch = true
-omit = [                             # LEGACY 0.5.1 (__init__.py only re-exports, so it stays measured)
-  "aiorinnai/api.py",
-  "aiorinnai/device.py",
-  "aiorinnai/legacy_const.py",
-  "aiorinnai/legacy_errors.py",
-  "aiorinnai/types.py",
-]
 
 [tool.coverage.report]
 fail_under = 100                     # 100 % lines and branches (§12.9)

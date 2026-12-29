@@ -426,3 +426,43 @@ def test_a_ready_module_status_is_taken_as_it_is() -> None:
     water_heater = parse(WaterHeater, {**record(), "module": offline}, "a heater")
 
     assert water_heater.module is offline
+
+
+def with_shadow(**shadow: object) -> WaterHeater:
+    device = record()
+    device["shadow"] = {**device["shadow"], **shadow}
+    return heater(device)
+
+
+def test_temperature_options_follow_the_shadows_limits() -> None:
+    water_heater = with_shadow(
+        minimum_domestic_temperature="110", maximum_domestic_temperature="125"
+    )
+    assert water_heater.temperature_options == (110, 115, 120, 125)
+
+
+def test_temperature_options_default_to_98_to_140_without_limits() -> None:
+    expected = (98, 100, 102, 104, 106, 108, 110, 115, 120, 125, 130, 135, 140)
+    no_limits = with_shadow(
+        minimum_domestic_temperature=None, maximum_domestic_temperature=None
+    )
+    no_shadow = heater({**record(), "shadow": None})
+
+    assert no_limits.temperature_options == expected
+    assert no_shadow.temperature_options == expected
+
+
+@pytest.mark.parametrize(
+    ("module_model", "durations"),
+    [
+        ("RWM200", (5, 15, 30, 45, 60)),
+        ("rwm200-b", (5, 15, 30, 45, 60)),
+        ("CONTROL-R", (5, 15, 30, 60, 120, 240, 360)),
+        (None, (5, 15, 30, 60, 120, 240, 360)),
+    ],
+)
+def test_duration_options_follow_the_module_model(
+    module_model: str | None, durations: tuple[int, ...]
+) -> None:
+    status = {**fixture("shadow_serial"), "module_model": module_model}
+    assert heater(status=status).recirculation_duration_options == durations

@@ -22,6 +22,7 @@ from mashumaro import DataClassDictMixin, field_options, pass_through
 from mashumaro.config import BaseConfig
 from mashumaro.exceptions import MissingField
 
+from aiorinnai import values
 from aiorinnai.errors import RinnaiApiError
 
 _LOGGER = logging.getLogger(__name__)
@@ -303,6 +304,32 @@ class WaterHeater(_Model):
     def __post_deserialize__(cls, obj: WaterHeater) -> WaterHeater:
         _require_text(obj.id, obj.thing_name)
         return obj
+
+    @property
+    def temperature_options(self) -> tuple[int, ...]:
+        """The set-points, °F, the app offers for this Water Heater.
+
+        The app's wheel (98-110 in steps of 2, then 110-185 in steps of 5),
+        limited to the shadow's minimum and maximum, or to 98-140 where the
+        shadow reports none. `RinnaiClient.set_temperature` takes only these.
+        """
+        shadow = self.shadow
+        return values.temperature_options(
+            None if shadow is None else shadow.minimum_domestic_temperature,
+            None if shadow is None else shadow.maximum_domestic_temperature,
+        )
+
+    @property
+    def recirculation_duration_options(self) -> tuple[int, ...]:
+        """The Recirculation durations, in minutes, the app offers for this Module.
+
+        5, 15, 30, 45 or 60 on an RWM200; 5, 15, 30, 60, 120, 240 or 360 on
+        any other Module. While the Module is offline its model is unknown,
+        so these are the Control-R durations, as the app shows them.
+        """
+        if self.module.model is ModuleModel.RWM200:
+            return values.RWM200_DURATIONS
+        return values.CONTROL_R_DURATIONS
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

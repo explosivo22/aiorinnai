@@ -19,16 +19,14 @@ Example:
     asyncio.run(main())
     ```
 
-The 0.5.1 `API` and its errors remain until the rebuild replaces them
-(spec 0001).
+Commands take a `WaterHeater` snapshot, check their arguments against what
+the app offers before sending anything, and raise on failure.
 """
 
 from __future__ import annotations
 
-from aiorinnai.api import API
 from aiorinnai.auth import Tokens, TokensCallback
 from aiorinnai.client import RinnaiClient
-from aiorinnai.device import Device
 from aiorinnai.errors import (
     RinnaiAccountNotConfirmedError,
     RinnaiAccountNotFoundError,
@@ -42,17 +40,6 @@ from aiorinnai.errors import (
     RinnaiRateLimitError,
     RinnaiValidationError,
 )
-from aiorinnai.legacy_errors import (
-    AWS_EXCEPTIONS,
-    CloudError,
-    PasswordChangeRequired,
-    RequestError,
-    Unauthenticated,
-    UnknownError,
-    UserExists,
-    UserNotConfirmed,
-    UserNotFound,
-)
 from aiorinnai.models import (
     SENSITIVE_KEYS,
     Account,
@@ -63,23 +50,16 @@ from aiorinnai.models import (
     WaterHeaterInfo,
     WaterHeaterShadow,
 )
-from aiorinnai.types import APIResponse, TemperatureUnit
+from aiorinnai.values import TemperatureUnit, Timezone
 
 __version__ = "0.5.1"
 
 __all__ = [
-    "API",
-    "AWS_EXCEPTIONS",
     "SENSITIVE_KEYS",
-    "APIResponse",
     "Account",
     "AccountRole",
-    "CloudError",
-    "Device",
     "ModuleModel",
     "ModuleStatus",
-    "PasswordChangeRequired",
-    "RequestError",
     "RinnaiAccountNotConfirmedError",
     "RinnaiAccountNotFoundError",
     "RinnaiApiError",
@@ -93,13 +73,9 @@ __all__ = [
     "RinnaiRateLimitError",
     "RinnaiValidationError",
     "TemperatureUnit",
+    "Timezone",
     "Tokens",
     "TokensCallback",
-    "Unauthenticated",
-    "UnknownError",
-    "UserExists",
-    "UserNotConfirmed",
-    "UserNotFound",
     "WaterHeater",
     "WaterHeaterInfo",
     "WaterHeaterShadow",
