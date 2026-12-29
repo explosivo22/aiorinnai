@@ -287,6 +287,7 @@ class RecirculationSchedule(_Model):
     serial_id: str | None = None
     """The id of the Water Heater it belongs to."""
     name: str | None = None
+    """The name the Account gave it."""
     days: tuple[values.Weekday, ...] = field(metadata={"deserialize": _days})
     """The days it runs on, Sunday first."""
     times: values.TimeWindow = field(metadata={"deserialize": _times})
@@ -298,9 +299,11 @@ class RecirculationSchedule(_Model):
     created_at: str | None = field(
         default=None, metadata=field_options(alias="createdAt")
     )
+    """When the cloud created it, ISO 8601 in UTC."""
     updated_at: str | None = field(
         default=None, metadata=field_options(alias="updatedAt")
     )
+    """When the cloud last saved it, ISO 8601 in UTC."""
     raw: dict[str, Any] = field(
         default_factory=dict, repr=False, compare=False, metadata=_RAW
     )
@@ -402,6 +405,18 @@ class WaterHeater(_Model):
             None if shadow is None else shadow.minimum_domestic_temperature,
             None if shadow is None else shadow.maximum_domestic_temperature,
         )
+
+    @property
+    def recirculation_schedule_minute_step(self) -> int:
+        """The minutes a Recirculation Schedule's times step by on this Module.
+
+        15 on an RWM200, whose app time pickers offer only quarter hours;
+        1 on any other Module. While the Module is offline its model is
+        unknown, so this is 1, as the app shows it.
+        """
+        if self.module.model is ModuleModel.RWM200:
+            return values.RWM200_SCHEDULE_MINUTE_STEP
+        return values.CONTROL_R_SCHEDULE_MINUTE_STEP
 
     @property
     def recirculation_duration_options(self) -> tuple[int, ...]:

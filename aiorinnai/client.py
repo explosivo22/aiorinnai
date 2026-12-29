@@ -40,10 +40,11 @@ from aiorinnai.transport import Transport
 from aiorinnai.values import (
     TemperatureUnit,
     checked_duration,
-    checked_schedule,
+    checked_recirculation_schedule,
     checked_temperature,
     checked_timezone,
     encode_days,
+    encode_schedule_date,
     encode_window,
     runs_at,
 )
@@ -462,7 +463,7 @@ class RinnaiClient:
         water_heater: WaterHeater,
         *,
         name: str,
-        days: Iterable[str],
+        days: Iterable[Weekday],
         start: time,
         end: time,
         now: datetime | None = None,
@@ -479,11 +480,13 @@ class RinnaiClient:
 
         Args:
             water_heater: The Water Heater it runs on.
-            name: Its name; trimmed, as the app trims it.
-            days: The days it runs on, as `Weekday` values.
-            start: When it starts each day, to the minute, in the Water
-                Heater's local time.
-            end: When it ends, after ``start`` on the same day.
+            name: Its name, of the characters the app's field allows;
+                trimmed, as the app trims it.
+            days: The days it runs on.
+            start: When it starts each day, in the Water Heater's local
+                time, on a minute of
+                ``water_heater.recirculation_schedule_minute_step``.
+            end: When it ends, after ``start`` on the same day, likewise.
             now: The local time to check the window against; by default this
                 machine's clock, as the app uses the phone's. Pass the Water
                 Heater's local time (in Home Assistant, ``dt_util.now()``)
@@ -491,46 +494,46 @@ class RinnaiClient:
                 schedule, as the app does.
 
         Returns:
-            The schedule as the cloud saved it.
+            The schedule as the cloud saved it, with the id that changing or
+            deleting it needs.
 
         Raises:
-            RinnaiValidationError: The app could not save this schedule: no
-                name, no days, a day that is not a `Weekday`, or a start not
-                before the end; nothing was sent.
+            RinnaiValidationError: The app could not save this schedule: a
+                name that is empty or holds a character the app refuses; no
+                days, or one that is not a `Weekday`; or a start not before
+                the end, or a time that is not a wall-clock time on the
+                Module's minute step. Nothing was sent.
             RinnaiAuthenticationError: The tokens were refused; sign in again.
             RinnaiConnectionError: The Rinnai cloud could not be reached.
             RinnaiApiError: The Rinnai cloud rejected the command or the
                 schedule, or did not confirm it.
         """
-        name, chosen, window = checked_schedule(name, days, start, end)
-        moment = datetime.now() if now is None else now  # noqa: DTZ005  # the app's local clock
-        await self._enable_schedules(water_heater, chosen, window, moment)
-        schedule_input: JSONObject = {
-            # The app makes the id itself (CreateScheduleFragment).
-            "id": str(uuid.uuid4()),
-            "serial_id": water_heater.id,
-            "name": name,
-            "days": [encode_days(chosen)],
-            "times": [encode_window(window)],
-            "schedule_date": f"{moment:%d/%m/%Y %H:%M}",
-            "active": True,
-        }
-        data = await self._transport.graphql(
-            CREATE_DEVICE_SCHEDULE, {"input": schedule_input}
+        name, chosen, window = checked_recirculation_schedule(
+            name,
+            days,
+            start,
+            end,
+            minute_step=water_heater.recirculation_schedule_minute_step,
         )
-        return parse(
-            RecirculationSchedule,
-            data.get("createDeviceSchedule"),
-            "a Recirculation Schedule",
+        return await self._save_recirculation_schedule(
+            document=CREATE_DEVICE_SCHEDULE,
+            result="createDeviceSchedule",
+            water_heater=water_heater,
+            # The app makes the id itself (CreateScheduleFragment).
+            fields={"id": str(uuid.uuid4()), "active": True},
+            name=name,
+            days=chosen,
+            window=window,
+            now=now,
         )
 
     async def update_recirculation_schedule(
         self,
         water_heater: WaterHeater,
-        schedule: RecirculationSchedule,
+        recirculation_schedule: RecirculationSchedule,
         *,
         name: str | None = None,
-        days: Iterable[str] | None = None,
+        days: Iterable[Weekday] | None = None,
         start: time | None = None,
         end: time | None = None,
         now: datetime | None = None,
@@ -540,16 +543,17 @@ class RinnaiClient:
         Sends the same shadow command as `create_recirculation_schedule`,
         then, once it is accepted, saves the schedule with every field the
         app's edit sends; whatever is not given keeps the schedule's value.
-        Whether it is active is left as it is; see
+        Like the app, it does not send whether the schedule is active, which
+        should leave that as it is (unverified); see
         `set_recirculation_schedule_active`.
 
         Args:
             water_heater: The Water Heater it runs on.
-            schedule: The schedule to change, from ``water_heater.schedule``.
-            name: A new name; trimmed, as the app trims it.
-            days: New days, as `Weekday` values.
-            start: A new start, to the minute, in the Water Heater's local
-                time.
+            recirculation_schedule: The schedule to change, from
+                ``water_heater.schedule``.
+            name: A new name, as for `create_recirculation_schedule`.
+            days: New days.
+            start: A new start, as for `create_recirculation_schedule`.
             end: A new end, after the start.
             now: As for `create_recirculation_schedule`.
 
@@ -557,40 +561,39 @@ class RinnaiClient:
             The schedule as the cloud saved it.
 
         Raises:
-            RinnaiValidationError: The app could not save the schedule as
-                changed; nothing was sent.
+            RinnaiValidationError: The schedule belongs to another Water
+                Heater, or the app could not save it as changed, as for
+                `create_recirculation_schedule`. Nothing was sent.
             RinnaiAuthenticationError: The tokens were refused; sign in again.
             RinnaiConnectionError: The Rinnai cloud could not be reached.
             RinnaiApiError: The Rinnai cloud rejected the command or the
                 change, or did not confirm it.
         """
-        name, chosen, window = checked_schedule(
-            schedule.name or "" if name is None else name,
-            schedule.days if days is None else days,
-            schedule.times.start if start is None else start,
-            schedule.times.end if end is None else end,
+        current = recirculation_schedule
+        if current.serial_id is not None and current.serial_id != water_heater.id:
+            raise RinnaiValidationError(
+                "That Recirculation Schedule belongs to another Water Heater"
+            )
+        name, chosen, window = checked_recirculation_schedule(
+            current.name or "" if name is None else name,
+            current.days if days is None else days,
+            current.times.start if start is None else start,
+            current.times.end if end is None else end,
+            minute_step=water_heater.recirculation_schedule_minute_step,
         )
-        moment = datetime.now() if now is None else now  # noqa: DTZ005  # the app's local clock
-        await self._enable_schedules(water_heater, chosen, window, moment)
-        schedule_input: JSONObject = {
-            "id": schedule.id,
-            "serial_id": water_heater.id,
-            "name": name,
-            "days": [encode_days(chosen)],
-            "times": [encode_window(window)],
-            "schedule_date": f"{moment:%d/%m/%Y %H:%M}",
-        }
-        data = await self._transport.graphql(
-            UPDATE_DEVICE_SCHEDULE, {"input": schedule_input}
-        )
-        return parse(
-            RecirculationSchedule,
-            data.get("updateDeviceSchedule"),
-            "a Recirculation Schedule",
+        return await self._save_recirculation_schedule(
+            document=UPDATE_DEVICE_SCHEDULE,
+            result="updateDeviceSchedule",
+            water_heater=water_heater,
+            fields={"id": current.id},
+            name=name,
+            days=chosen,
+            window=window,
+            now=now,
         )
 
     async def set_recirculation_schedule_active(
-        self, schedule: RecirculationSchedule, *, active: bool
+        self, recirculation_schedule: RecirculationSchedule, *, active: bool
     ) -> RecirculationSchedule:
         """Make a Recirculation Schedule active, or pause it without deleting it.
 
@@ -598,7 +601,8 @@ class RinnaiClient:
         the app sends no shadow command with it.
 
         Args:
-            schedule: The schedule, from a Water Heater's ``schedule``.
+            recirculation_schedule: The schedule, from a Water Heater's
+                ``schedule``.
             active: True to run it, False to pause it.
 
         Returns:
@@ -610,23 +614,21 @@ class RinnaiClient:
                 confirm it.
         """
         data = await self._transport.graphql(
-            UPDATE_DEVICE_SCHEDULE, {"input": {"id": schedule.id, "active": active}}
+            UPDATE_DEVICE_SCHEDULE,
+            {"input": {"id": recirculation_schedule.id, "active": active}},
         )
-        return parse(
-            RecirculationSchedule,
-            data.get("updateDeviceSchedule"),
-            "a Recirculation Schedule",
-        )
+        return _saved(data, "updateDeviceSchedule")
 
     async def delete_recirculation_schedule(
-        self, schedule: RecirculationSchedule
+        self, recirculation_schedule: RecirculationSchedule
     ) -> None:
         """Delete a Recirculation Schedule, as the app's delete button does.
 
         Sends only the schedule's id; the app sends no shadow command with it.
 
         Args:
-            schedule: The schedule, from a Water Heater's ``schedule``.
+            recirculation_schedule: The schedule, from a Water Heater's
+                ``schedule``.
 
         Raises:
             RinnaiConnectionError: The Rinnai cloud could not be reached.
@@ -634,30 +636,44 @@ class RinnaiClient:
                 not confirm it.
         """
         data = await self._transport.graphql(
-            DELETE_DEVICE_SCHEDULE, {"input": {"id": schedule.id}}
+            DELETE_DEVICE_SCHEDULE, {"input": {"id": recirculation_schedule.id}}
         )
-        parse(
-            RecirculationSchedule,
-            data.get("deleteDeviceSchedule"),
-            "a deleted Recirculation Schedule",
-        )
+        _saved(data, "deleteDeviceSchedule")
 
-    async def _enable_schedules(
+    async def _save_recirculation_schedule(
         self,
+        *,
+        document: str,
+        result: str,
         water_heater: WaterHeater,
+        fields: JSONObject,
+        name: str,
         days: tuple[Weekday, ...],
         window: TimeWindow,
-        now: datetime,
-    ) -> None:
-        """Send the shadow command the app sends before saving a schedule.
+        now: datetime | None,
+    ) -> RecirculationSchedule:
+        """Save a created or edited schedule, as ``CreateScheduleFragment`` does.
 
-        ``CreateScheduleFragment``: schedules enabled, and Recirculation
-        started when ``now`` is inside the window (apk-5.1.1.md §4.1).
+        First the shadow command: schedules enabled, and Recirculation
+        started when ``now`` is inside the window. Then, once that is
+        accepted, the mutation with ``fields`` and the schedule's name, days,
+        window and date (apk-5.1.1.md §4.1).
         """
+        moment = datetime.now() if now is None else now  # noqa: DTZ005  # the app's local clock
         desired: JSONObject = {"schedule_enabled": True}
-        if runs_at(days, window, now):
+        if runs_at(days, window, moment):
             desired["set_recirculation_enabled"] = True
         await self._set_shadow(water_heater, desired)
+        schedule_input: JSONObject = {
+            **fields,
+            "serial_id": water_heater.id,
+            "name": name,
+            "days": [encode_days(days)],
+            "times": [encode_window(window)],
+            "schedule_date": encode_schedule_date(moment),
+        }
+        data = await self._transport.graphql(document, {"input": schedule_input})
+        return _saved(data, result)
 
     async def _set_shadow(self, water_heater: WaterHeater, desired: JSONObject) -> None:
         """Send a command: PATCH the desired state to the Water Heater's shadow.
@@ -763,6 +779,11 @@ class _ModuleRefusedError(RinnaiError):
 def _module_refused(status: int, _body: bytes) -> RinnaiError:
     """Map every refusal of the Module read to "offline", as the app does."""
     return _ModuleRefusedError(status)
+
+
+def _saved(data: JSONObject, field: str) -> RecirculationSchedule:
+    """Read the schedule a schedule mutation returns, which confirms it."""
+    return parse(RecirculationSchedule, data.get(field), "a Recirculation Schedule")
 
 
 def _one_error(failures: ExceptionGroup[Exception]) -> Exception:

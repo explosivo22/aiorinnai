@@ -94,7 +94,7 @@ These standards apply to all code in this repository. Read them before you write
 ### 4.3 Choosing types
 [Typing: best practices, arguments and return types](https://typing.python.org/en/latest/reference/best_practices.html#arguments-and-return-types)
 1. Parameters SHOULD take abstract types (`Mapping`, `Sequence`, `Iterable`). Return values SHOULD be concrete types (`list`, `dict`, a model class).
-2. Avoid union return types; they force callers into `isinstance()` checks. A command returns `None` and raises on failure (§7.3), never `bool | None` or `Result | Error`.
+2. Avoid union return types; they force callers into `isinstance()` checks. A command returns `None` and raises on failure (§7.3), never `bool | None` or `Result | Error`; a mutation whose response the caller needs returns that model (§7.3.1).
 3. `Any` is allowed only where a type cannot be expressed, and in this library that means raw JSON at the transport boundary. Give it one named alias, e.g. `type JSONObject = dict[str, Any]`, in a single module. If a parameter genuinely accepts any value, annotate it `object`, not `Any`. A callback whose return value is ignored returns `object`. [Typing: best practices, Any vs object](https://typing.python.org/en/latest/reference/best_practices.html#using-any-and-object)
 4. Use `TypedDict` only for raw wire shapes: request bodies the library builds, and the JSON-serialisable token dict handed to `on_tokens_updated`. Parsed data is a model (§6), never a `TypedDict`. *(project convention; model rationale in §6)*
 5. Use `typing.Protocol` for a seam that tests or callers substitute, such as a transport. Do not add `@runtime_checkable` unless something actually calls `isinstance` on it, because runtime checks "check only the presence of given attributes, ignoring their type signatures". [typing.Protocol](https://docs.python.org/3/library/typing.html#typing.Protocol)
@@ -158,7 +158,7 @@ These standards apply to all code in this repository. Read them before you write
 
 ### 6.4 Enums
 1. Closed sets of API strings are `StrEnum`s. Members are also `str`, and `auto()` produces the lower-cased member name. [enum.StrEnum](https://docs.python.org/3/library/enum.html#enum.StrEnum)
-2. An enum that parses cloud data MUST define an `UNKNOWN` member and a `_missing_` classmethod that returns it. Otherwise one new firmware value makes `from_dict` raise `InvalidFieldValue` for the whole Water Heater. Log the unknown value once at DEBUG. [enum: `_missing_`](https://docs.python.org/3/library/enum.html#enum.Enum._missing_), [mashumaro: Enum fields](https://github.com/Fatal1ty/mashumaro/blob/master/web/docs/03-supported-types.md)
+2. An enum that parses cloud data MUST define an `UNKNOWN` member and a `_missing_` classmethod that returns it. Otherwise one new firmware value makes `from_dict` raise `InvalidFieldValue` for the whole Water Heater. Log the unknown value once at DEBUG. The exception is a set that cannot grow, such as `Weekday`: there an unknown value means the data is malformed, and it raises (spec 0001, Models). [enum: `_missing_`](https://docs.python.org/3/library/enum.html#enum.Enum._missing_), [mashumaro: Enum fields](https://github.com/Fatal1ty/mashumaro/blob/master/web/docs/03-supported-types.md)
 
    ```python
    class OperationState(StrEnum):
@@ -221,7 +221,7 @@ The exact names are defined in `errors.py`. The four categories and their meanin
 4. Use `raise` with no argument to re-raise unchanged. Use `err.add_note(...)` to add context to an exception you re-raise, rather than wrapping it a second time. [tutorial: enriching exceptions with notes](https://docs.python.org/3/tutorial/errors.html#enriching-exceptions-with-notes)
 
 ### 7.3 Behaviour
-1. Commands raise on failure and return `None`. They never return `False`, a status object, or `None`-for-failure. Queries return a model or raise. HA's `action-exceptions` rule requires the integration to raise, "instead of failing silently", and it can only do that if the library raises. [HA: action-exceptions](https://contributors.home-assistant.io/core/quality-scale/action-exceptions/)
+1. Commands raise on failure and return `None`. They never return `False`, a status object, or `None`-for-failure. Queries return a model or raise. A mutation whose response the caller needs, such as the id of a Recirculation Schedule it created, returns that model or raises (spec 0001, Methods take Water Heater snapshots). HA's `action-exceptions` rule requires the integration to raise, "instead of failing silently", and it can only do that if the library raises. [HA: action-exceptions](https://contributors.home-assistant.io/core/quality-scale/action-exceptions/)
 2. Error messages are one sentence and name what failed ("Rinnai cloud rejected the temperature change: …"). They MUST NOT contain passwords, tokens, `Authorization` headers or full request bodies: integrations log exceptions and users paste logs into public issues. *(project convention; see §10)*
 3. Do not log an exception and then raise it as well. The caller decides whether to log it. *(project convention)*
 4. Never drop a failure silently. *(project convention; 0.5.1 did all of these)*

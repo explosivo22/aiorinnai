@@ -408,7 +408,7 @@ All commands use `PATCH {apiBaseURL}/thing/{thing_name}/shadow` with the JSON bo
 GraphQL `CreateDeviceSchedule` input (`p9.b`, built in `createSchedule`):
 - `id` = `UUID.randomUUID()`, made by the app.
 - `serial_id` = `Device.id`
-- `name` = the user's text, trimmed (`StringsKt.j1`). Timer presets use names such as `"Weekdays"` (`CreateTimerFragment.scheduleName`).
+- `name` = the user's text, trimmed (`StringsKt.j1`). The field (`etScheduleName`, `res/layout/fragment_create_schedule.xml`) is single-line and takes only the characters of `valid_input_with_special_char`: ASCII letters and digits, space, and `!?:;,.@#$%&^*()-+={}[]~|/_`. Timer presets use names such as `"Weekdays"` (`CreateTimerFragment.scheduleName`).
 - `schedule` = absent (Apollo `Optional.Absent`, so the key is not sent)
 - `days` = `["{1=M,3=W,5=F}"]`: a one-element list holding a JSON object `{"<dayNumber>":"<abbr>"}` with `:`→`=` and quotes removed (`phaseJsonOjbect`). Day numbers are `Su=0, M=1, T=2, W=3, Th=4, F=5, S=6`. Days come in the day picker's order, which starts at the phone locale's first day of the week (`MaterialDayPicker`): Sunday on a US phone.
 - `times` = `["{start=HH:mm,end=HH:mm}"]`: one window, 24-hour (`API_TIME_PATTERN = "HH:mm"`); the `AM`→`am` replacement is a no-op on such text.
@@ -420,8 +420,8 @@ Behaviour:
 - **Edit:** the same shadow PATCH, then `UpdateDeviceSchedule` (`p9.t`) with `id`, `serial_id`, `name`, `days`, `times`, `schedule_date`; `schedule` and `active` absent.
 - **Toggle:** `UpdateDeviceSchedule {id, active: !active}` alone; no shadow command (`ScheduleFragment.updateSchedule`).
 - **Delete:** `DeleteDeviceSchedule {id}` alone; no shadow command.
-- **"Now inside the window"** (`checkAndEnableRecirculation`): today's day of the week (phone's clock) is one of the selected days, and start ≤ now ≤ end, comparing today's start and end times with the current instant.
-- **Validation before save:** a non-blank name, at least one day, a start and an end. The time pickers keep the start before the end (`onClick$lambda$16`).
+- **"Now inside the window"** (`checkAndEnableRecirculation`): today's day of the week (phone's clock) is one of the selected days, and start ≤ now ≤ end, comparing today's start and end times with the current instant. On the edit screen, `initView` sets `startTime` from a fresh `Calendar.getInstance()`, the moment the screen opened, rather than the stored start, so unless the user picks the start again, an edit starts Recirculation whenever now ≤ end on a selected day.
+- **Validation before save:** a non-blank name, at least one day, a start and an end. The time pickers keep the start before the end (`onClick$lambda$16`), and step by `timePickerIntervalTime`: 15 minutes on an RWM200 (`isCurrentDeviceIsRWM200()`), otherwise 1.
 - **Reading:** schedules come from `GetDevice.schedule.items`; the document takes no page token for them, so the app shows only the first page. The list and the edit screen read `days[0]` and `times[0]` only. Times may also be in the older `hh:mm a` format (`ConversionHelper.convertTime`). Days are read by their abbreviation (`SchedulesAdapter.getWeekDay`).
 
 ---

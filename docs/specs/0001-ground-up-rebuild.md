@@ -185,7 +185,7 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 
 - **Clean break, 0.6.0.** No shims for the 0.5.1 API. The version bump is recommended to the maintainer, never made by an agent (CODING_STANDARDS.md §15.2). The Python floor rises to 3.12. The build backend becomes hatchling, configured only in pyproject.
 - **One client.** A single client class is the whole cloud surface. It is built with an optional HTTP session, optional saved tokens, an optional token-updated callback, a per-request timeout (default 10 s) and a connection-retry count (default 1), all keyword-only. The `api.device` / `api.user` handlers are gone.
-- **Methods take Water Heater snapshots.** Commands take the snapshot (or its id where only the id is needed), raise on failure and return nothing. Queries return models or raise. Method names follow the glossary: Maintenance Retrieval, Vacation Mode, Recirculation Schedule, Alert History, Firmware Update, Dealer Monitoring.
+- **Methods take Water Heater snapshots.** Commands take the snapshot (or its id where only the id is needed), raise on failure and return nothing. Queries return models or raise. The exception is a mutation whose response the caller needs: creating, changing or pausing a **Recirculation Schedule** returns the schedule as the cloud saved it, because a new schedule's id comes only in that response. Method names follow the glossary: Maintenance Retrieval, Vacation Mode, Recirculation Schedule, Alert History, Firmware Update, Dealer Monitoring.
 - **Modules.** These are deep modules, each with a small interface:
   - **Auth:** in-house async SRP, refresh and the account flows (ADR 0001).
   - **Transport:** the one request path. It adds the timeout, retry, 401 refresh-and-retry, status mapping, GraphQL error check and body parsing.
@@ -223,7 +223,7 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
   - fan current ×10 mA
   - combustion cycles as reported
 
-  Enums fall back to an explicit unknown. Recirculation Schedule days and times are parsed from, and written back to, the app's string encoding.
+  Enums fall back to an explicit unknown. The exception is `Weekday`: a week has seven days, so a day the library cannot read is a malformed schedule and raises. Recirculation Schedule days and times are parsed from, and written back to, the app's string encoding.
 - **Error tree** (the four categories in CODING_STANDARDS.md, with subclasses):
 
   ```
@@ -266,7 +266,7 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
      - Moving the 0.5.1 errors breaks `from aiorinnai.errors import RequestError` and similar imports, which the integration uses. MIGRATION.md and the changelog say so. The names are still exported from `aiorinnai`.
      - **Open for slice 3:** the transport raises on any 4xx without reading the body. Cognito reports every failure as HTTP 400 with its code in `__type`, so the auth slice must extend this path, for example with a hook that maps an error body, rather than add a second one.
      - aioresponses 0.7.9, the latest release, cannot build responses on aiohttp 3.14. The `mock` fixture in `tests/conftest.py` works around it.
-     - **Settled in slice 6:** retrying a timeout can repeat a mutation the cloud already applied. That is harmless for shadow commands, which set state. `CreateDeviceSchedule` keeps the retry: like the app, the library sends an id it made, so a repeat cannot create a second **Recirculation Schedule**.
+     - **Settled in slice 6:** retrying a timeout can repeat a mutation the cloud already applied. That is harmless for shadow commands, which set state. `CreateDeviceSchedule` keeps the retry: like the app, the library sends an id it made, so a repeat cannot create a second **Recirculation Schedule**. The cost: if the first attempt did land, the repeat should be refused (unverified), and the call raises `RinnaiApiError` although the schedule exists.
   3. auth (stories 1–19, 99)
 
      *Landed.*
@@ -327,6 +327,10 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
      - The window test works to the minute, with both ends included. The app compares instants whose seconds come from whenever its calendars were made, which cannot be reproduced.
      - Fixed in passing: the command tests minted the expected ID token again for each check, so a second boundary between mint and check made them fail now and then. They now share one token set.
      - **Open for the live tests:** that AppSync refuses a repeated create id, and that an edit without `active` keeps it.
+     - Review: the checks now match the app's screen. A name may hold only the characters its field allows (`valid_input_with_special_char`, one line). On an RWM200 the time pickers step by 15 minutes, so times must fall on a quarter hour there; `WaterHeater.recirculation_schedule_minute_step` publishes the step, following `module.model` as the duration options do. An update whose schedule names another Water Heater is a validation error, since it would move the schedule.
+     - Review: the app's edit screen checks "now inside the window" against the moment the screen opened rather than the stored start, unless the user picks the start again (`initView`), so an edit can start Recirculation before the window opens. The library checks the real window for edits too, as it does for creates. apk-5.1.1.md §4.1 records the difference.
+     - Review: create, update and set-active return the saved schedule; see **Methods take Water Heater snapshots**. CODING_STANDARDS.md §4.3.2, §6.4.2 and §7.3.1 now say so. Public parameters say `recirculation_schedule`, as the glossary avoids a bare "schedule"; `WaterHeater.schedule` keeps the cloud's name.
+     - Not done: `{}` days still read as none. The app's list shows such a schedule with no days rather than failing, so refusing it would fail a read the app manages.
   7. Alerts
 
      Stories: 72–77.

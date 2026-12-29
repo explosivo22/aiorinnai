@@ -81,7 +81,27 @@ class Weekday(StrEnum):
     @property
     def number(self) -> int:
         """The day's number in the app's encoding: Sunday is 0, Saturday 6."""
-        return list(Weekday).index(self)
+        return _WEEK.index(self)
+
+    @classmethod
+    def of(cls, moment: datetime) -> Weekday:
+        """Return the day of the week ``moment`` falls on."""
+        return _WEEK[moment.isoweekday() % 7]  # isoweekday: Monday 1, Sunday 7
+
+
+_WEEK: Final = tuple(Weekday)  # Sunday first, as the app numbers them
+
+# The minutes the app's time pickers step by: 15 on an RWM200, otherwise 1
+# (CreateScheduleFragment.timePickerIntervalTime).
+RWM200_SCHEDULE_MINUTE_STEP: Final = 15
+CONTROL_R_SCHEDULE_MINUTE_STEP: Final = 1
+
+# What the app's name field lets a user type (etScheduleName's
+# android:digits, valid_input_with_special_char), on one line.
+_NAME_CHARACTERS: Final = frozenset(
+    "1234567890qwertyuiopasdfghjklzxcvbnm "
+    "QWERTYUIOPASDFGHJKLZXCVBNM!?:;,.@#$%&^*()-+={}[]~|/_"
+)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -92,7 +112,9 @@ class TimeWindow:
     """
 
     start: time
+    """When it starts."""
     end: time
+    """When it ends, later the same day."""
 
 
 def encode_days(days: Iterable[Weekday]) -> str:
@@ -164,15 +186,34 @@ def _decode_time(encoded: str) -> time:
     return time(hour, minute)
 
 
-def checked_schedule(
-    name: str, days: Iterable[str], start: time, end: time
+def encode_schedule_date(moment: datetime) -> str:
+    """Write when a schedule was saved, as the app does: ``dd/MM/yyyy HH:mm``."""
+    return f"{moment:%d/%m/%Y %H:%M}"
+
+
+def checked_recirculation_schedule(
+    name: str,
+    days: Iterable[Weekday],
+    start: time,
+    end: time,
+    *,
+    minute_step: int,
 ) -> tuple[str, tuple[Weekday, ...], TimeWindow]:
     """Return a Recirculation Schedule's name, days and window, as the app sends them.
 
-    Checks what the app's schedule screen checks before it saves: a name
-    (trimmed, as the app trims it), at least one day, and a window whose
-    start is before its end (the app's time pickers keep it so). Times must
-    be wall-clock times to the minute, which is all the encoding holds.
+    Checks what the app's schedule screen lets a user save: a name of the
+    characters its field allows, trimmed as the app trims it; at least one
+    day; and a window whose start is before its end (the app's time pickers
+    keep it so), on the minutes the pickers offer. Times must be wall-clock
+    times, which is all the encoding holds.
+
+    Args:
+        name: The schedule's name.
+        days: Its days; a `Weekday`'s value, such as ``"Th"``, also works.
+        start: When it starts each day.
+        end: When it ends.
+        minute_step: The minutes the app's pickers step by for this Module,
+            as `WaterHeater.recirculation_schedule_minute_step` gives it.
 
     Raises:
         RinnaiValidationError: Any of them is not one the app could save.
@@ -180,6 +221,11 @@ def checked_schedule(
     trimmed = name.strip()
     if not trimmed:
         raise RinnaiValidationError("A Recirculation Schedule needs a name")
+    if not set(trimmed) <= _NAME_CHARACTERS:
+        raise RinnaiValidationError(
+            "A Recirculation Schedule's name may hold only the letters, digits, "
+            "spaces and symbols the app allows"
+        )
     if isinstance(days, str):
         raise RinnaiValidationError("Give the days as a collection of Weekday")
     try:
@@ -196,6 +242,11 @@ def checked_schedule(
                 "A Recirculation Schedule's times must be wall-clock times "
                 "to the minute"
             )
+        if moment.minute % minute_step:
+            raise RinnaiValidationError(
+                f"This Module's Recirculation Schedules run on steps of "
+                f"{minute_step} minutes"
+            )
     if start >= end:
         raise RinnaiValidationError(
             "A Recirculation Schedule must start before it ends"
@@ -210,9 +261,8 @@ def runs_at(days: Iterable[Weekday], window: TimeWindow, now: datetime) -> bool:
     As the app's ``checkAndEnableRecirculation``, to the minute, both ends
     included. ``now`` is read as a wall-clock time, whatever its zone.
     """
-    weekday = list(Weekday)[now.isoweekday() % 7]  # isoweekday: Sunday is 7
     minute = now.time().replace(second=0, microsecond=0, tzinfo=None)
-    return weekday in set(days) and window.start <= minute <= window.end
+    return Weekday.of(now) in set(days) and window.start <= minute <= window.end
 
 
 def temperature_options(minimum: int | None, maximum: int | None) -> tuple[int, ...]:

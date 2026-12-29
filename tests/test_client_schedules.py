@@ -8,6 +8,8 @@ GraphQL mutation; toggling and deleting send only their mutation.
 
 from __future__ import annotations
 
+import dataclasses
+import json
 import uuid
 from datetime import UTC, datetime, time
 from typing import TYPE_CHECKING, Any
@@ -19,7 +21,15 @@ from yarl import URL
 import aiorinnai
 from aiorinnai import Weekday, graphql
 from tests.fixtures import fixture
-from tests.test_client_commands import SHADOW, accept, client, patches, water_heater
+from tests.test_client_commands import (
+    COGNITO,
+    SHADOW,
+    accept,
+    client,
+    patches,
+    water_heater,
+)
+from tests.tokens import refreshed
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -501,3 +511,95 @@ async def test_a_mutation_that_cannot_connect_raises_the_connection_error(
     with pytest.raises(aiorinnai.RinnaiConnectionError):
         await call(client(session))
     assert len(mutations(mock)) == 2  # one retry, the default
+
+
+async def test_an_rwm200_schedule_runs_on_quarter_hours(
+    mock: aioresponses, session: aiohttp.ClientSession
+) -> None:
+    rwm200 = water_heater()  # the fixture's Module is an RWM200
+    assert rwm200.recirculation_schedule_minute_step == 15
+    control_r = water_heater(module={"module_model": "Control-R"})
+    assert control_r.recirculation_schedule_minute_step == 1
+
+    with pytest.raises(aiorinnai.RinnaiValidationError):
+        await client(session).create_recirculation_schedule(
+            rwm200, **{**EVENINGS, "start": time(17, 35)}, now=TUESDAY_EVENING
+        )
+    assert not mock.requests
+
+    accept(mock)
+    created(mock)
+    await client(session).create_recirculation_schedule(
+        control_r, **{**EVENINGS, "start": time(17, 35)}, now=TUESDAY_EVENING
+    )
+    (body,) = mutations(mock)
+    assert body["variables"]["input"]["times"] == ["{start=17:35,end=19:00}"]
+
+
+async def test_a_schedule_of_another_water_heater_is_not_updated(
+    mock: aioresponses, session: aiohttp.ClientSession
+) -> None:
+    other = dataclasses.replace(weekdays(), serial_id="XYZ9876543")
+
+    with pytest.raises(aiorinnai.RinnaiValidationError):
+        await client(session).update_recirculation_schedule(
+            water_heater(), other, name="Mornings", now=TUESDAY_EVENING
+        )
+    assert not mock.requests
+
+
+SAVES: dict[str, Call] = {
+    "create": CALLS["create"],
+    "update": CALLS["update"],
+}
+
+
+@pytest.mark.parametrize("save", list(SAVES.values()), ids=list(SAVES))
+async def test_a_refused_token_on_the_shadow_command_is_an_authentication_error(
+    mock: aioresponses, session: aiohttp.ClientSession, save: Call
+) -> None:
+    mock.patch(SHADOW, status=403)
+
+    with pytest.raises(aiorinnai.RinnaiAuthenticationError) as raised:
+        await save(client(session))
+
+    assert type(raised.value) is aiorinnai.RinnaiAuthenticationError
+    assert mutations(mock) == []
+
+
+@pytest.mark.parametrize("save", list(SAVES.values()), ids=list(SAVES))
+async def test_a_401_on_the_shadow_command_refreshes_once_and_saves(
+    mock: aioresponses, session: aiohttp.ClientSession, save: Call
+) -> None:
+    mock.patch(SHADOW, status=401)
+    mock.post(COGNITO, payload=refreshed())
+    accept(mock)
+    saved = fixture("CreateDeviceSchedule")["data"]["createDeviceSchedule"]
+    mock.post(
+        APPSYNC,
+        payload={
+            "data": {"createDeviceSchedule": saved, "updateDeviceSchedule": saved}
+        },
+    )
+
+    await save(client(session))
+
+    assert len(mock.requests[("PATCH", URL(SHADOW))]) == 2
+    assert len(mock.requests[("POST", URL(COGNITO))]) == 1
+    assert len(mutations(mock)) == 1
+
+
+@pytest.mark.parametrize("save", list(SAVES.values()), ids=list(SAVES))
+async def test_a_revoked_refresh_token_on_the_shadow_command_is_invalid_credentials(
+    mock: aioresponses, session: aiohttp.ClientSession, save: Call
+) -> None:
+    mock.patch(SHADOW, status=401)
+    mock.post(
+        COGNITO,
+        status=400,
+        body=json.dumps({"__type": "NotAuthorizedException", "message": "Revoked"}),
+    )
+
+    with pytest.raises(aiorinnai.RinnaiInvalidCredentialsError):
+        await save(client(session))
+    assert mutations(mock) == []
