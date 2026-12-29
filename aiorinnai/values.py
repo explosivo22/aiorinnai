@@ -7,6 +7,9 @@ any request; nothing is rounded or clamped to fit (spec 0001, Allowed values).
 
 from __future__ import annotations
 
+import re
+from dataclasses import dataclass
+from datetime import datetime, time
 from enum import StrEnum
 from typing import TYPE_CHECKING, Final
 
@@ -58,6 +61,158 @@ class Timezone(StrEnum):
     PUERTO_RICO = "AST4"
     GUAM = "ChST-10"
     SAMOA = "WST11"
+
+
+class Weekday(StrEnum):
+    """A day a Recirculation Schedule runs on, as the app abbreviates it.
+
+    Listed Sunday first, the order the app's day picker lists them in on a
+    US phone, which is the order the app writes them in.
+    """
+
+    SUNDAY = "Su"
+    MONDAY = "M"
+    TUESDAY = "T"
+    WEDNESDAY = "W"
+    THURSDAY = "Th"
+    FRIDAY = "F"
+    SATURDAY = "S"
+
+    @property
+    def number(self) -> int:
+        """The day's number in the app's encoding: Sunday is 0, Saturday 6."""
+        return list(Weekday).index(self)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TimeWindow:
+    """The time of day a Recirculation Schedule runs, on each of its days.
+
+    Times are the Water Heater's local wall-clock times, to the minute.
+    """
+
+    start: time
+    end: time
+
+
+def encode_days(days: Iterable[Weekday]) -> str:
+    """Write days as the app does: ``{1=M,3=W,5=F}``, Sunday first."""
+    chosen = set(days)
+    return (
+        "{"
+        + ",".join(f"{day.number}={day.value}" for day in Weekday if day in chosen)
+        + "}"
+    )
+
+
+def encode_window(window: TimeWindow) -> str:
+    """Write a window as the app does: ``{start=06:00,end=08:00}``, 24-hour."""
+    return f"{{start={window.start:%H:%M},end={window.end:%H:%M}}}"
+
+
+_DAY: Final = re.compile(r"([0-6])=([A-Za-z]+)")
+_WINDOW: Final = re.compile(r"\{start=([^,]*),end=([^,]*)\}")
+# 24-hour "HH:mm", as the app writes; or "hh:mm a", as older schedules hold,
+# which the app still reads (ConversionHelper.convertTime). ASCII digits only.
+_TIME: Final = re.compile(r"([0-9]{1,2}):([0-9]{2})(?: ([AaPp][Mm]))?")
+
+
+def decode_days(encoded: str) -> tuple[Weekday, ...]:
+    """Read days the app wrote (``{1=M,3=W,5=F}``), in week order.
+
+    Raises:
+        ValueError: ``encoded`` is not days as the app writes them.
+    """
+    if not (encoded.startswith("{") and encoded.endswith("}")):
+        raise ValueError("not a list of days")
+    inner = encoded[1:-1]
+    days: list[Weekday] = []
+    for entry in inner.split(",") if inner else []:
+        match = _DAY.fullmatch(entry)
+        if match is None or match[2] not in Weekday:
+            raise ValueError("not a list of days")
+        day = Weekday(match[2])
+        if day.number != int(match[1]) or day in days:
+            raise ValueError("not a list of days")
+        days.append(day)
+    return tuple(sorted(days, key=lambda day: day.number))
+
+
+def decode_window(encoded: str) -> TimeWindow:
+    """Read a window the app wrote (``{start=06:00,end=08:00}``).
+
+    Raises:
+        ValueError: ``encoded`` is not a time window as the app writes one.
+    """
+    match = _WINDOW.fullmatch(encoded)
+    if match is None:
+        raise ValueError("not a time window")
+    return TimeWindow(start=_decode_time(match[1]), end=_decode_time(match[2]))
+
+
+def _decode_time(encoded: str) -> time:
+    match = _TIME.fullmatch(encoded)
+    if match is None:
+        raise ValueError("not a time window")
+    hour, minute, half = int(match[1]), int(match[2]), match[3]
+    if half is not None:
+        if not 1 <= hour <= 12:  # noqa: PLR2004  # a 12-hour clock
+            raise ValueError("not a time window")
+        hour = hour % 12 + (12 if half.lower() == "pm" else 0)
+    if hour > 23 or minute > 59:  # noqa: PLR2004  # a 24-hour clock
+        raise ValueError("not a time window")
+    return time(hour, minute)
+
+
+def checked_schedule(
+    name: str, days: Iterable[str], start: time, end: time
+) -> tuple[str, tuple[Weekday, ...], TimeWindow]:
+    """Return a Recirculation Schedule's name, days and window, as the app sends them.
+
+    Checks what the app's schedule screen checks before it saves: a name
+    (trimmed, as the app trims it), at least one day, and a window whose
+    start is before its end (the app's time pickers keep it so). Times must
+    be wall-clock times to the minute, which is all the encoding holds.
+
+    Raises:
+        RinnaiValidationError: Any of them is not one the app could save.
+    """
+    trimmed = name.strip()
+    if not trimmed:
+        raise RinnaiValidationError("A Recirculation Schedule needs a name")
+    if isinstance(days, str):
+        raise RinnaiValidationError("Give the days as a collection of Weekday")
+    try:
+        chosen = {Weekday(day) for day in days}
+    except ValueError as err:
+        raise RinnaiValidationError(
+            "A day of a Recirculation Schedule must be a Weekday"
+        ) from err
+    if not chosen:
+        raise RinnaiValidationError("A Recirculation Schedule needs at least one day")
+    for moment in (start, end):
+        if moment.tzinfo is not None or moment.second or moment.microsecond:
+            raise RinnaiValidationError(
+                "A Recirculation Schedule's times must be wall-clock times "
+                "to the minute"
+            )
+    if start >= end:
+        raise RinnaiValidationError(
+            "A Recirculation Schedule must start before it ends"
+        )
+    ordered = tuple(day for day in Weekday if day in chosen)
+    return trimmed, ordered, TimeWindow(start=start, end=end)
+
+
+def runs_at(days: Iterable[Weekday], window: TimeWindow, now: datetime) -> bool:
+    """Return whether ``now`` falls inside the window on one of ``days``.
+
+    As the app's ``checkAndEnableRecirculation``, to the minute, both ends
+    included. ``now`` is read as a wall-clock time, whatever its zone.
+    """
+    weekday = list(Weekday)[now.isoweekday() % 7]  # isoweekday: Sunday is 7
+    minute = now.time().replace(second=0, microsecond=0, tzinfo=None)
+    return weekday in set(days) and window.start <= minute <= window.end
 
 
 def temperature_options(minimum: int | None, maximum: int | None) -> tuple[int, ...]:

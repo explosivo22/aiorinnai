@@ -29,9 +29,15 @@ if TYPE_CHECKING:
 SHADOW = "https://prod.iotapi-rinnai.us/old/thing/ABC1234567/shadow"
 COGNITO = "https://cognito-idp.us-east-1.amazonaws.com/"
 
+# One token set for the client and the checks on what it sent: a token
+# minted again a second later carries another ``exp``, so a fresh
+# saved_tokens() in a check would fail whenever a second boundary fell
+# between the two. An hour's lifetime outlasts the suite.
+TOKENS = saved_tokens()
+
 
 def client(session: aiohttp.ClientSession) -> aiorinnai.RinnaiClient:
-    return aiorinnai.RinnaiClient(session=session, tokens=saved_tokens())
+    return aiorinnai.RinnaiClient(session=session, tokens=TOKENS)
 
 
 def water_heater(
@@ -49,7 +55,7 @@ def patches(mock: aioresponses, url: str = SHADOW) -> list[object]:
     calls = mock.requests.get(("PATCH", URL(url)), [])
     for call in calls:
         assert call.kwargs["headers"]["Authorization"] == (
-            f"Bearer {saved_tokens()['id_token']}"
+            f"Bearer {TOKENS['id_token']}"
         )
         assert "x-api-key" not in call.kwargs["headers"]
     return [call.kwargs["json"] for call in calls]
@@ -372,7 +378,7 @@ async def test_a_401_refreshes_once_and_resends_the_command(
 
     calls = mock.requests[("PATCH", URL(SHADOW))]
     bearers = [call.kwargs["headers"]["Authorization"] for call in calls]
-    assert bearers[0] == f"Bearer {saved_tokens()['id_token']}"
+    assert bearers[0] == f"Bearer {TOKENS['id_token']}"
     assert claims(bearers[1].removeprefix("Bearer "))["name"] == "refreshed"
     assert calls[0].kwargs["json"] == calls[1].kwargs["json"]
 
@@ -406,9 +412,7 @@ async def test_a_command_carries_the_clients_own_timeout(
     mock: aioresponses, session: aiohttp.ClientSession
 ) -> None:
     accept(mock)
-    rinnai = aiorinnai.RinnaiClient(
-        session=session, tokens=saved_tokens(), request_timeout=4.5
-    )
+    rinnai = aiorinnai.RinnaiClient(session=session, tokens=TOKENS, request_timeout=4.5)
 
     await rinnai.stop_recirculation(water_heater())
 

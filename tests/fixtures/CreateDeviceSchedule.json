@@ -1,0 +1,20 @@
+{
+  "data": {
+    "createDeviceSchedule": {
+      "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "serial_id": "ABC1234567",
+      "name": "Evenings",
+      "schedule": null,
+      "days": [
+        "{0=Su,6=S}"
+      ],
+      "times": [
+        "{start=17:30,end=19:00}"
+      ],
+      "schedule_date": "29/12/2026 18:15",
+      "active": true,
+      "createdAt": "2026-12-29T18:15:00.000Z",
+      "updatedAt": "2026-12-29T18:15:00.000Z"
+    }
+  }
+}

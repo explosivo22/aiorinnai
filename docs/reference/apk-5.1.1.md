@@ -369,7 +369,7 @@ All commands use `PATCH {apiBaseURL}/thing/{thing_name}/shadow` with the JSON bo
 | Set recirculation duration | `{"recirculation_duration": <minutes>, "set_recirculation_enabled": false}`. Note the key is **`recirculation_duration`**, not `set_recirculation_duration`, and it **also turns recirculation off**. The user then presses start separately. | `OverviewFragment.updateRecirculationDuration` |
 | Vacation on | `{"schedule_holiday": true, "set_recirculation_enabled": false}` (ScheduleFragment) or `{"schedule_holiday": true}` (TimerFragment) | `medusa/personal/schedule/view/ScheduleFragment`, `timer/view/TimerFragment` |
 | Vacation off | `{"schedule_holiday": false, "schedule_enabled": true}` | same |
-| Enable schedules (after create/edit) | `{"schedule_enabled": true}` plus `"set_recirculation_enabled": true` when "now" falls inside the new schedule window (`checkAndEnableRecirculation`) | `CreateScheduleFragment.createSchedule`, `CreateTimerFragment.createSchedule` |
+| Enable schedules (before saving a create or edit) | `{"schedule_enabled": true}` plus `"set_recirculation_enabled": true` when "now" falls inside the new schedule window (`checkAndEnableRecirculation`). Sent **before** the GraphQL mutation, which follows only on HTTP 200 (§4.1). | `CreateScheduleFragment.createSchedule`/`updateSchedule`, `CreateTimerFragment.createSchedule` |
 | Maintenance data retrieval | `{"do_maintenance_retrieval": true}`. Sent on every Status-screen refresh (`StatusFragment` refresh runnable, `getMaintenance(apicall)`); a dialog lets the user send `false` instead. | `medusa/personal/status/view/StatusFragment.getMaintenance` |
 | Set timezone | `{"timezone": "<POSIX TZ string>"}` (see list below), via the explicit thing-name overload | `editdevice/view/EditDeviceFragment`, `onboarding/view/SetUpDeviceWifiTwoFragment` |
 | Firmware update (RWM200) | REST `POST …/v1/device/{id}/firmware` (§2.4) | `ServiceHelper.updateOtaFirmware` |
@@ -403,23 +403,26 @@ All commands use `PATCH {apiBaseURL}/thing/{thing_name}/shadow` with the JSON bo
 
 - **[C]** **Cloud state lag.** After a set, the app caches the value locally with a timestamp (DataStore key `"<devicePosition>recirculation_duration"` etc.) and shows the cached value instead of cloud data for **5 minutes** (`if (minutes >= 5 || minutes <= -1)` use the cloud value). This applies to temperature, recirculation state and duration, and vacation (`OverviewFragment.setDeviceStatus`). After a temperature set, the overview refresh runnable is re-posted with a **10 s** delay. `info.domestic_temperature` is the displayed set-point; `shadow.recirculation_enabled`, `shadow.schedule_holiday` and `shadow.recirculation_duration` provide the other states.
 
-### 4.1 Schedules (recirculation schedules / "timers") [C] (`CreateScheduleFragment`, `CreateTimerFragment`)
+### 4.1 Schedules (recirculation schedules / "timers") [C] (`CreateScheduleFragment`, `CreateTimerFragment`, `ScheduleFragment`, `SchedulesAdapter`; re-checked in the decompiled APK 2026-12-29)
 
-GraphQL `CreateDeviceSchedule` input:
+GraphQL `CreateDeviceSchedule` input (`p9.b`, built in `createSchedule`):
+- `id` = `UUID.randomUUID()`, made by the app.
 - `serial_id` = `Device.id`
-- `name` = user text. Timer presets use names such as `"Weekdays"` (`CreateTimerFragment.scheduleName`).
-- `schedule` = null
-- `days` = `["{1=M,3=W,5=F}"]`: a one-element list holding a JSON object `{"<dayNumber>":"<abbr>"}` converted with `:`→`=` and quotes removed (`phaseJsonOjbect`). Day numbers are `Su=0, M=1, T=2, W=3, Th=4, F=5, S=6`.
-- `times` = `["{start=HH:mm,end=HH:mm}"]`, 24-hour (`API_TIME_PATTERN = "HH:mm"`). The code also lowercases AM/PM.
-- `schedule_date` = now formatted `dd/MM/yyyy HH:mm`
+- `name` = the user's text, trimmed (`StringsKt.j1`). Timer presets use names such as `"Weekdays"` (`CreateTimerFragment.scheduleName`).
+- `schedule` = absent (Apollo `Optional.Absent`, so the key is not sent)
+- `days` = `["{1=M,3=W,5=F}"]`: a one-element list holding a JSON object `{"<dayNumber>":"<abbr>"}` with `:`→`=` and quotes removed (`phaseJsonOjbect`). Day numbers are `Su=0, M=1, T=2, W=3, Th=4, F=5, S=6`. Days come in the day picker's order, which starts at the phone locale's first day of the week (`MaterialDayPicker`): Sunday on a US phone.
+- `times` = `["{start=HH:mm,end=HH:mm}"]`: one window, 24-hour (`API_TIME_PATTERN = "HH:mm"`); the `AM`→`am` replacement is a no-op on such text.
+- `schedule_date` = now on the phone, `dd/MM/yyyy HH:mm`
 - `active` = true
-- `id` = random UUID (generated, though the value goes into an optional field)
 
 Behaviour:
-- After creating, it PATCHes the shadow with `{"schedule_enabled": true[, "set_recirculation_enabled": true]}`.
-- Toggle: `UpdateDeviceSchedule {id, active: !active}`.
-- Delete: `DeleteDeviceSchedule {id}`.
-- Schedules are read back from `GetDevice.schedule.items`.
+- **Create:** PATCH the shadow with `{"schedule_enabled": true[, "set_recirculation_enabled": true]}` first. Only on HTTP 200 does the app send `CreateDeviceSchedule`, then `GetDevice`. The inner `$createSchedule$1…` class only caches the state locally (DataStore); it sends nothing.
+- **Edit:** the same shadow PATCH, then `UpdateDeviceSchedule` (`p9.t`) with `id`, `serial_id`, `name`, `days`, `times`, `schedule_date`; `schedule` and `active` absent.
+- **Toggle:** `UpdateDeviceSchedule {id, active: !active}` alone; no shadow command (`ScheduleFragment.updateSchedule`).
+- **Delete:** `DeleteDeviceSchedule {id}` alone; no shadow command.
+- **"Now inside the window"** (`checkAndEnableRecirculation`): today's day of the week (phone's clock) is one of the selected days, and start ≤ now ≤ end, comparing today's start and end times with the current instant.
+- **Validation before save:** a non-blank name, at least one day, a start and an end. The time pickers keep the start before the end (`onClick$lambda$16`).
+- **Reading:** schedules come from `GetDevice.schedule.items`; the document takes no page token for them, so the app shows only the first page. The list and the edit screen read `days[0]` and `times[0]` only. Times may also be in the older `hh:mm a` format (`ConversionHelper.convertTime`). Days are read by their abbreviation (`SchedulesAdapter.getWeekDay`).
 
 ---
 

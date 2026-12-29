@@ -65,7 +65,7 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 
 27. As an integration developer, I want to fetch the signed-in **Account**, so that I can show its name and use its id. ✅ slice 4
 28. As an integration developer, I want to fetch all of the **Account**'s **Water Heaters** in one call, so that one coordinator poll updates every heater. ✅ slice 4 (`get_water_heaters`: `DeviceByUser` for the list, then `GetDevice` and the Module read per heater, so a heater reads the same whichever way it is fetched)
-29. As an integration developer, I want results that span several pages to be followed to the end, so that no **Water Heater** or **Recirculation Schedule** goes missing. ✅ slice 4 (for the Account and its Water Heaters; schedule pages follow in slice 6)
+29. As an integration developer, I want results that span several pages to be followed to the end, so that no **Water Heater** or **Recirculation Schedule** goes missing. ✅ slice 4 (for the Account and its Water Heaters); slice 6 (`GetDevice` takes no page token for its schedules, so a second page raises `RinnaiApiError` rather than going missing)
 30. As an integration developer, I want to fetch one **Water Heater** by id, so that I can refresh it after a command. ✅ slice 4
 31. As an integration developer, I want an unknown **Water Heater** id to raise a not-found error, so that I don't treat a missing heater as an empty one. ✅ slice 4
 32. As an integration developer, I want an **Account** with no cloud record after sign-in to raise a not-found error, so that the problem shows instead of being hidden. ✅ slice 4
@@ -104,14 +104,14 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 
 ### Recirculation Schedules
 
-59. As an integration developer, I want to list a **Water Heater**'s **Recirculation Schedules**, so that I can show them.
-60. As an integration developer, I want each **Recirculation Schedule** typed with its name, days, time windows and active flag, so that I don't parse the cloud's string format.
-61. As an integration developer, I want to create a **Recirculation Schedule** from days and time windows, encoded exactly as the app encodes them, so that the app shows it correctly.
-62. As an integration developer, I want creating a **Recirculation Schedule** to also send the shadow commands the app sends afterwards, including starting **Recirculation** when the current time is inside a window, so that the heater acts as it would after using the app.
-63. As an integration developer, I want to update a **Recirculation Schedule**, so that I can change its days, times or name.
-64. As an integration developer, I want to make a **Recirculation Schedule** active or inactive, so that I can pause it without deleting it.
-65. As an integration developer, I want to delete a **Recirculation Schedule**, so that I can remove it.
-66. As an integration developer, I want invalid days or time windows to raise a validation error before anything is sent, so that bad schedules never reach the cloud.
+59. As an integration developer, I want to list a **Water Heater**'s **Recirculation Schedules**, so that I can show them. ✅ slice 6 (`WaterHeater.schedule`, read with the Water Heater, as the app reads it)
+60. As an integration developer, I want each **Recirculation Schedule** typed with its name, days, time windows and active flag, so that I don't parse the cloud's string format. ✅ slice 6 (`RecirculationSchedule`: `days` as `Weekday`s, `times` as a `TimeWindow`; the app writes and reads one window)
+61. As an integration developer, I want to create a **Recirculation Schedule** from days and time windows, encoded exactly as the app encodes them, so that the app shows it correctly. ✅ slice 6
+62. As an integration developer, I want creating a **Recirculation Schedule** to also send the shadow commands the app sends afterwards, including starting **Recirculation** when the current time is inside a window, so that the heater acts as it would after using the app. ✅ slice 6 (the app sends them before the mutation, not after; `now` picks the clock)
+63. As an integration developer, I want to update a **Recirculation Schedule**, so that I can change its days, times or name. ✅ slice 6
+64. As an integration developer, I want to make a **Recirculation Schedule** active or inactive, so that I can pause it without deleting it. ✅ slice 6
+65. As an integration developer, I want to delete a **Recirculation Schedule**, so that I can remove it. ✅ slice 6
+66. As an integration developer, I want invalid days or time windows to raise a validation error before anything is sent, so that bad schedules never reach the cloud. ✅ slice 6
 
 ### Vacation Mode, operation, maintenance and timezone
 
@@ -212,7 +212,7 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
   - **Start or stop Recirculation:** the enabled flag only.
   - **Recirculation duration:** the duration as a number plus enabled = false.
   - **Vacation Mode on:** the holiday flag. **Off:** holiday off plus schedule enabled.
-  - **After creating a Recirculation Schedule:** schedule enabled, plus recirculation enabled when now is inside a window.
+  - **Before saving a created or edited Recirculation Schedule:** schedule enabled, plus recirculation enabled when now is inside its window. The mutation follows only once this is accepted.
   - **Maintenance Retrieval:** its flag.
   - **Timezone:** a POSIX string from the app's 12-entry list.
   - **On/off:** the operation-enabled flag, documented as unverified.
@@ -266,7 +266,7 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
      - Moving the 0.5.1 errors breaks `from aiorinnai.errors import RequestError` and similar imports, which the integration uses. MIGRATION.md and the changelog say so. The names are still exported from `aiorinnai`.
      - **Open for slice 3:** the transport raises on any 4xx without reading the body. Cognito reports every failure as HTTP 400 with its code in `__type`, so the auth slice must extend this path, for example with a hook that maps an error body, rather than add a second one.
      - aioresponses 0.7.9, the latest release, cannot build responses on aiohttp 3.14. The `mock` fixture in `tests/conftest.py` works around it.
-     - **Open for slice 6:** retrying a timeout can repeat a mutation the cloud already applied. That is harmless for shadow commands, which set state, but `CreateDeviceSchedule` could create a duplicate **Recirculation Schedule**. Decide there whether creates skip the retry.
+     - **Settled in slice 6:** retrying a timeout can repeat a mutation the cloud already applied. That is harmless for shadow commands, which set state. `CreateDeviceSchedule` keeps the retry: like the app, the library sends an id it made, so a repeat cannot create a second **Recirculation Schedule**.
   3. auth (stories 1–19, 99)
 
      *Landed.*
@@ -317,6 +317,16 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
      Stories: 59–66, and 29 for schedule pages.
 
      Read: apk-5.1.1.md §4.1, the schedule mutations in §3, and §3.1; the slice 2 open note on retrying a create.
+
+     *Landed.*
+     - The decompiled app corrected apk-5.1.1.md §4.1, which is rewritten. Create and edit PATCH the shadow **first** and send the mutation only once that is accepted, so the library does the same. Toggle and delete send their mutation alone. The app makes the schedule's id, a random UUID, and the library does too. An edit sends every field but `active`.
+     - `values.py` holds the encoding (`Weekday`, `TimeWindow`, `encode_days`/`decode_days`, `encode_window`/`decode_window`), the app's checks (`checked_schedule`) and its window test (`runs_at`). Days are written Sunday first, the picker's order on a US phone. Times are read in `HH:mm` and in the older `hh:mm a` the app still reads, and written in `HH:mm`. A day whose number does not match its abbreviation is refused, though the app reads only the abbreviation.
+     - `days` and `times` must each be a list of exactly one string, as the app writes and reads them. A schedule with more windows is one the app never made, so it raises `RinnaiApiError` rather than being guessed at.
+     - Schedules are a field of the snapshot, `WaterHeater.schedule` (the cloud's name), parsed strictly with the rest of the Water Heater. A schedule the library cannot read fails the whole read (story 47). `None` when the cloud sends a null connection.
+     - The client methods are `create_recirculation_schedule`, `update_recirculation_schedule`, `set_recirculation_schedule_active` and `delete_recirculation_schedule`. Create and update take `now`, the clock the window test and `schedule_date` use. It defaults to this machine's local time, as the app uses the phone's. MIGRATION.md tells the integration to pass Home Assistant's time.
+     - The window test works to the minute, with both ends included. The app compares instants whose seconds come from whenever its calendars were made, which cannot be reproduced.
+     - Fixed in passing: the command tests minted the expected ID token again for each check, so a second boundary between mint and check made them fail now and then. They now share one token set.
+     - **Open for the live tests:** that AppSync refuses a repeated create id, and that an edit without `active` keeps it.
   7. Alerts
 
      Stories: 72–77.

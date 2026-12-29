@@ -146,6 +146,24 @@ Every command takes the `WaterHeater` snapshot, not a dict, and sends exactly th
 
 Errors map as for reads: `RinnaiValidationError` → `ServiceValidationError`; `RinnaiAuthenticationError` → `ConfigEntryAuthFailed`, or start reauth; `RinnaiConnectionError` and `RinnaiApiError` → `HomeAssistantError`. A command answered 401 is refreshed and sent once more; a timeout is retried once, which is harmless, as every command sets state.
 
+### Recirculation Schedules
+
+New in 0.6.0; 0.5.1 had none. Each request is the app's, from its schedule screens (docs/reference/apk-5.1.1.md §4.1).
+
+| Task | 0.6.0 |
+|---|---|
+| list | `water_heater.schedule`: a tuple of `RecirculationSchedule`, read with the Water Heater, or `None` when the cloud sends none. Each has `id`, `name`, `days` (a tuple of `Weekday`, Sunday first), `times` (a `TimeWindow` with `start` and `end`, `datetime.time`s to the minute), `active`, and `raw`. |
+| create | `await client.create_recirculation_schedule(water_heater, name="Mornings", days=[Weekday.MONDAY, Weekday.FRIDAY], start=time(6, 0), end=time(8, 0))`; returns the new schedule |
+| change | `await client.update_recirculation_schedule(water_heater, schedule, end=time(9, 0))`: give only what changes; returns the schedule as saved |
+| pause or resume | `await client.set_recirculation_schedule_active(schedule, active=False)` |
+| delete | `await client.delete_recirculation_schedule(schedule)` |
+
+- **Create and change also send a shadow command first**, as the app does: `schedule_enabled: true`, plus `set_recirculation_enabled: true` when the current time falls inside the window on one of its days. That starts Recirculation at once. Pass `now=dt_util.now()` so the check uses Home Assistant's timezone; the default is the machine's local clock, which in a container is often UTC. The schedule is saved only once the shadow command is accepted.
+- **One window per schedule.** The app writes and reads one window per schedule, so the library does too. For two windows, create two schedules.
+- **Allowed values.** A schedule needs a name (trimmed, as the app trims it), at least one `Weekday` (its value, such as `"Th"`, also works), and a start before its end, both wall-clock times to the minute. Anything else raises `RinnaiValidationError` before anything is sent.
+- **Reads can now fail on a schedule.** A schedule the library cannot read, or more schedules than one `GetDevice` returns (the app's query takes no page token for them), raises `RinnaiApiError` for the whole Water Heater, so none goes missing silently.
+- **Retries.** A create carries an id the library makes, as the app does, so retrying a timed-out create can never make a second schedule. If the first attempt did land, the cloud should refuse the repeated id (unverified until the live tests), which raises `RinnaiApiError`; the next read shows the schedule.
+
 ### Errors
 
 Import every error from `aiorinnai`, never from a submodule. Every error derives from `RinnaiError`.

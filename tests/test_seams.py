@@ -26,6 +26,7 @@ ALLOWED: dict[tuple[str, str], str] = {
     # Names which operation a request sent; tests/test_graphql.py checks the
     # documents against the app's.
     ("test_client_reads.py", "aiorinnai.graphql"): "names the operation sent",
+    ("test_client_schedules.py", "aiorinnai.graphql"): "names the operation sent",
 }
 
 

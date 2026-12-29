@@ -256,6 +256,84 @@ def _module_status(value: object) -> ModuleStatus:
     return ModuleStatus.from_dict(value)
 
 
+def _one(value: object) -> str:
+    """Read the one-string list the app writes ``days`` and ``times`` as.
+
+    The app writes one string in each, and reads only that one; a list of
+    another length is not one it wrote, so refuse it rather than guess.
+    """
+    if not isinstance(value, list) or len(value) != 1 or not isinstance(value[0], str):
+        raise ValueError("not a list of one string")  # mashumaro wants ValueError
+    return value[0]
+
+
+def _days(value: object) -> tuple[values.Weekday, ...]:
+    return values.decode_days(_one(value))
+
+
+def _times(value: object) -> values.TimeWindow:
+    return values.decode_window(_one(value))
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RecirculationSchedule(_Model):
+    """A Recirculation Schedule: the days and time of day Recirculation runs.
+
+    Read from the app's string encoding, so the days and window are typed.
+    """
+
+    id: str
+    """The schedule's id, which changing or deleting it needs."""
+    serial_id: str | None = None
+    """The id of the Water Heater it belongs to."""
+    name: str | None = None
+    days: tuple[values.Weekday, ...] = field(metadata={"deserialize": _days})
+    """The days it runs on, Sunday first."""
+    times: values.TimeWindow = field(metadata={"deserialize": _times})
+    """The time of day it runs, on each of its days."""
+    active: bool | None = None
+    """Whether it runs; an inactive schedule is kept but paused."""
+    schedule_date: str | None = None
+    """When it was last saved, as the app writes it: ``dd/MM/yyyy HH:mm``."""
+    created_at: str | None = field(
+        default=None, metadata=field_options(alias="createdAt")
+    )
+    updated_at: str | None = field(
+        default=None, metadata=field_options(alias="updatedAt")
+    )
+    raw: dict[str, Any] = field(
+        default_factory=dict, repr=False, compare=False, metadata=_RAW
+    )
+    """The schedule's record as the cloud sent it, for diagnostics."""
+
+    @classmethod
+    @override
+    def __pre_deserialize__(cls, d: dict[Any, Any]) -> dict[Any, Any]:
+        return {**d, "raw": d}
+
+    @classmethod
+    @override
+    def __post_deserialize__(cls, obj: RecirculationSchedule) -> RecirculationSchedule:
+        _require_text(obj.id)
+        return obj
+
+
+def _schedules(value: object) -> tuple[RecirculationSchedule, ...]:
+    """Read ``Device.schedule``, the connection of a Water Heater's schedules.
+
+    ``GetDevice`` takes no page token for it, so a connection with more pages
+    cannot be read whole; refuse it, so that no schedule goes missing.
+    """
+    if not isinstance(value, dict):
+        raise ValueError("not a connection")  # noqa: TRY004  # mashumaro wants ValueError
+    items = value.get("items")
+    if not isinstance(items, list):
+        raise ValueError("not a list of Recirculation Schedules")  # noqa: TRY004  # as above
+    if value.get("nextToken") is not None:
+        raise ValueError("more Recirculation Schedules than one read returns")
+    return tuple(RecirculationSchedule.from_dict(item) for item in items)
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class WaterHeater(_Model):
     """A snapshot of a Water Heater: its record, readings, state and Module.
@@ -285,6 +363,10 @@ class WaterHeater(_Model):
     """What the Water Heater last reported; None while it has reported nothing."""
     shadow: WaterHeaterShadow | None = None
     """The state the cloud holds for it; None while it holds none."""
+    schedule: tuple[RecirculationSchedule, ...] | None = field(
+        default=None, metadata={"deserialize": _schedules}
+    )
+    """Its Recirculation Schedules; None while the cloud sends none."""
     module: ModuleStatus = field(metadata={"deserialize": _module_status})
     """The Module's connection and firmware."""
     raw: dict[str, Any] = field(

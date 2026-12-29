@@ -46,11 +46,12 @@ from aiorinnai.models import (
     AccountRole,
     ModuleModel,
     ModuleStatus,
+    RecirculationSchedule,
     WaterHeater,
     WaterHeaterInfo,
     WaterHeaterShadow,
 )
-from aiorinnai.values import TemperatureUnit, Timezone
+from aiorinnai.values import TemperatureUnit, TimeWindow, Timezone, Weekday
 
 __version__ = "0.5.1"
 
@@ -60,6 +61,7 @@ __all__ = [
     "AccountRole",
     "ModuleModel",
     "ModuleStatus",
+    "RecirculationSchedule",
     "RinnaiAccountNotConfirmedError",
     "RinnaiAccountNotFoundError",
     "RinnaiApiError",
@@ -73,10 +75,12 @@ __all__ = [
     "RinnaiRateLimitError",
     "RinnaiValidationError",
     "TemperatureUnit",
+    "TimeWindow",
     "Timezone",
     "Tokens",
     "TokensCallback",
     "WaterHeater",
     "WaterHeaterInfo",
     "WaterHeaterShadow",
+    "Weekday",
 ]

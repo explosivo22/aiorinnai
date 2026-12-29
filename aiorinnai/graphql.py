@@ -116,3 +116,26 @@ GET_DEVICE: Final = (
     "maximum_domestic_temperature minimum_domestic_temperature baton_shadow "
     "createdAt updatedAt } registration { nextToken } } }"
 )
+
+_SCHEDULE: Final = (
+    "{ id serial_id name schedule days times schedule_date active createdAt "
+    "updatedAt } }"
+)
+
+CREATE_DEVICE_SCHEDULE: Final = (
+    "mutation CreateDeviceSchedule($input: CreateDeviceScheduleInput!, "
+    "$condition: ModelDeviceScheduleConditionInput) { createDeviceSchedule("
+    "input: $input, condition: $condition) " + _SCHEDULE
+)
+
+UPDATE_DEVICE_SCHEDULE: Final = (
+    "mutation UpdateDeviceSchedule($input: UpdateDeviceScheduleInput!, "
+    "$condition: ModelDeviceScheduleConditionInput) { updateDeviceSchedule("
+    "input: $input, condition: $condition) " + _SCHEDULE
+)
+
+DELETE_DEVICE_SCHEDULE: Final = (
+    "mutation DeleteDeviceSchedule($input: DeleteDeviceScheduleInput!, "
+    "$condition: ModelDeviceScheduleConditionInput) { deleteDeviceSchedule("
+    "input: $input, condition: $condition) " + _SCHEDULE
+)

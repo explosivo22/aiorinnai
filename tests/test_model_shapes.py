@@ -16,7 +16,7 @@ import typing
 import pytest
 from mashumaro import DataClassDictMixin
 
-from aiorinnai import RinnaiApiError, models
+from aiorinnai import RinnaiApiError, TimeWindow, models
 from aiorinnai.models import parse
 from tests.fixtures import fixture
 
@@ -36,6 +36,7 @@ VALID: dict[type[DataClassDictMixin], JSONObject] = {
     models.WaterHeaterInfo: _device()["info"],
     models.WaterHeaterShadow: _device()["shadow"],
     models.ModuleStatus: fixture("shadow_serial"),
+    models.RecirculationSchedule: _device()["schedule"]["items"][0],
 }
 
 # Values of the wrong kind for each kind of field.
@@ -45,6 +46,7 @@ WRONG: dict[str, list[object]] = {
     "str": [5, True, ["text"], {"text": 1}],
     "tuple": ["EndUser", {"EndUser": 1}, [5], [None], 7],
     "model": [[], "text", 5],
+    "window": ["{start=06:00,end=08:00}", ["06:00"], [5], [None], 7],
 }
 
 
@@ -52,6 +54,8 @@ def _kind(annotation: object) -> str:
     """Name the kind of a field's type, with ``| None`` taken off."""
     if isinstance(annotation, types.UnionType):
         (annotation,) = (arg for arg in annotation.__args__ if arg is not type(None))
+    if annotation is TimeWindow:
+        return "window"
     if typing.get_origin(annotation) is tuple:
         return "tuple"
     if isinstance(annotation, type) and issubclass(annotation, DataClassDictMixin):
