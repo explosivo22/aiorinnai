@@ -230,7 +230,7 @@ The exact names are defined in `errors.py`. The four categories and their meanin
    - A response that is missing a field the library needs (such as `id` or `thing_name`), or that fails to parse into a model, raises the API error. Unknown extra fields are not errors: they stay in the raw payload.
    - Every response body goes through the same check: GraphQL `errors`, the HTTP status, and the payload shape. No method may skip it.
    - Map every Cognito error code that is known to the right category. An unknown code raises the base API error with the code in the message; it is never swallowed. A throttling code (`TooManyRequestsException`, `LimitExceededException`) raises the connection error so HA retries later. Wrong credentials raise the authentication error.
-   - Do not use `contextlib.suppress`, `except …: pass`, or `except …: return` in library code. The one exception is best-effort cleanup in `close()`, which carries a comment saying why.
+   - Do not use `contextlib.suppress`, `except …: pass`, or `except …: return` in library code. The one exception is best-effort cleanup in `close()`, which carries a comment saying why. Ruff enforces `contextlib.suppress` (TID251) and `except …: pass` / `continue` (S110, S112). Review catches `except …: return` and empty-value fallbacks.
    - Tests MUST cover each of these paths with a failing response and assert the exact exception type.
 
 ---
@@ -441,7 +441,7 @@ select = [
   "SLF",    # private member access
   "T20",    # print
   "TC",     # type-checking-only imports
-  "TID",    # banned relative imports
+  "TID",    # banned relative imports and banned APIs (table below)
   "TRY",    # tryceratops
   "UP",     # pyupgrade to the requires-python floor
 ]
@@ -468,6 +468,17 @@ required-imports = ["from __future__ import annotations"]   # §2.2
 
 [tool.ruff.lint.flake8-tidy-imports]
 ban-relative-imports = "all"
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]   # TID251: mechanical rules from §7.3 and §8
+"boto3".msg = "blocking AWS SDK; use the in-house async Cognito client (ADR 0001)"
+"botocore".msg = "blocking AWS SDK; use the in-house async Cognito client (ADR 0001)"
+"pycognito".msg = "blocking; use the in-house async Cognito client (ADR 0001)"
+"requests".msg = "blocking HTTP; use the injected aiohttp session (§8.4)"
+"contextlib.suppress".msg = "hides failures; raise a library error instead (§7.3.4)"
+"time.sleep".msg = "blocks the event loop; use await asyncio.sleep (§8.1)"
+
+[tool.ruff.lint.flake8-bandit]
+check-typed-exception = true   # S110/S112 also flag `except SomeError: pass/continue` (§7.3.4)
 
 [tool.ruff.lint.flake8-type-checking]
 # mashumaro resolves model annotations at runtime; their types must not move under TYPE_CHECKING.
@@ -518,7 +529,9 @@ Sources:
 Rules for using the tools:
 1. CI MUST run `ruff format --check`, `ruff check`, `mypy` and `pytest` on every supported Python version. All four must pass before merge.
 2. Every `# noqa` MUST name its codes and say why (`# noqa: S105 - public Cognito client id`). Ruff's `PGH004` flags blanket `noqa`, and `RUF100` flags stale ones. [PGH004](https://docs.astral.sh/ruff/rules/blanket-noqa/), [RUF100](https://docs.astral.sh/ruff/rules/unused-noqa/)
-3. Run the tests with asyncio debug mode on (`PYTHONASYNCIODEBUG=1` or `python -X dev`) at least in CI. It logs callbacks slower than 100 ms, which exposes blocking calls. [asyncio-dev: debug mode](https://docs.python.org/3/library/asyncio-dev.html#debug-mode)
+3. A mechanical rule is enforced by a check, not left to review. When you add a rule that is a fixed pattern (a banned API, an import shape), add it to the ruff configuration above in the same change. *(project convention)*
+4. pre-commit runs the project's own ruff and mypy as `repo: local` hooks, so the hook and CI share one version and one configuration from `pyproject.toml`. Do not pin a separate tool version or extra dependencies in `.pre-commit-config.yaml`. [pre-commit: repository local hooks](https://pre-commit.com/#repository-local-hooks) *(project convention)*
+5. Run the tests with asyncio debug mode on (`PYTHONASYNCIODEBUG=1` or `python -X dev`) at least in CI. It logs callbacks slower than 100 ms, which exposes blocking calls. [asyncio-dev: debug mode](https://docs.python.org/3/library/asyncio-dev.html#debug-mode)
 
 ---
 

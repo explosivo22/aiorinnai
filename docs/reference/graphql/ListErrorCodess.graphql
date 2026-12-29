@@ -1,0 +1,1 @@
+query ListErrorCodess($id: ID, $filter: ModelErrorCodesFilterInput, $limit: Int, $nextToken: String, $sortDirection: ModelSortDirection) { listErrorCodess(id: $id, filter: $filter, limit: $limit, nextToken: $nextToken, sortDirection: $sortDirection) { items { id error_code type message createdAt updatedAt } nextToken } }

@@ -1,6 +1,7 @@
 # Spec 0001: Ground-up rebuild of aiorinnai (0.6.0)
 
-- **Status:** ready-for-agent
+Status: ready-for-agent
+
 - **Branch:** `rebuild`
 - **Tracked:** locally in this file. Tick user stories off here as slices land; no GitHub issues.
 - **Reference:** the official Rinnai Central Android app, 5.1.1 (build 358), is the source of truth for every endpoint, payload, allowed value and auth flow. Its decompiled findings are committed under the repo's reference docs. Vocabulary follows `GLOSSARY.md`, rules follow `CODING_STANDARDS.md`, and decisions follow `docs/adr/`.
@@ -245,7 +246,12 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 - **Dependencies at runtime:** aiohttp and mashumaro only.
 - **Docs that change with the code:** the migration guide for the integration maintainer, updated in every slice; the README; CLAUDE.md, updated in the same commit as the rewrite; and the APK findings, committed as reference.
 - **Delivery:** vertical slices on `rebuild`, test-first, one Conventional Commit each, in this order:
-  1. repo cleanup and tooling
+  1. repo cleanup and tooling. This slice:
+     - removes IDE state, the setup.py shim, `pytest.ini` and stray build output;
+     - moves the build to hatchling and pyproject only, with the ruff, mypy, pytest and coverage settings from CODING_STANDARDS.md §13, including the banned-API table;
+     - runs CI on every push, not only on pull requests into `main`, on Python 3.12–3.14, and adds a job that builds the sdist and wheel and checks the wheel contains the typing marker;
+     - makes pre-commit run the project's own ruff and mypy as local hooks, dropping the separately pinned tool versions and the `attrs` / `types-boto3` / `--ignore-missing-imports` mypy hook;
+     - adds a `scripts/doctor` check that the development Python can run asyncio and matches the project's Python floor, so a broken interpreter shows up before any hook or test runs.
   2. errors and transport
   3. auth
   4. reads and models

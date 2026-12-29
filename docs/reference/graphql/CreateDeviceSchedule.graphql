@@ -1,0 +1,1 @@
+mutation CreateDeviceSchedule($input: CreateDeviceScheduleInput!, $condition: ModelDeviceScheduleConditionInput) { createDeviceSchedule(input: $input, condition: $condition) { id serial_id name schedule days times schedule_date active createdAt updatedAt } }
