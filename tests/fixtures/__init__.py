@@ -1,6 +1,9 @@
 """Cloud responses shaped exactly like the app's selection sets (§12.6).
 
 Hand-made from docs/reference/graphql/ until live runs capture real ones.
+Start a new one from ``python -m tests.selection <Operation>``;
+tests/test_fixture_shapes.py checks each against its document. Capture real
+ones with scripts/capture_fixtures.py, and review them before copying here.
 """
 
 from __future__ import annotations

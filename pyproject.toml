@@ -60,7 +60,7 @@ Issues = "https://github.com/explosivo22/aiorinnai/issues"
 path = "aiorinnai/__init__.py"
 
 [tool.hatch.build.targets.sdist]
-include = ["/aiorinnai", "/tests", "/scripts/check-commit-msg", "/scripts/doctor", "/scripts/release-notes", "/CHANGELOG.md", "/LICENSE", "/README.md"]   # tests run these scripts
+include = ["/aiorinnai", "/tests", "/scripts/capture_fixtures.py", "/scripts/check-commit-msg", "/scripts/doctor", "/scripts/release-notes", "/CHANGELOG.md", "/LICENSE", "/README.md"]   # tests run these scripts
 
 [tool.hatch.build.targets.wheel]
 packages = ["aiorinnai"]
@@ -132,6 +132,9 @@ ignore = [
   "PLR2004",  # literal expected values are the point of a test
   "D",        # test names are the documentation
 ]
+"scripts/**" = [
+  "T201",     # a command-line script reports by printing
+]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
@@ -175,7 +178,7 @@ enable_error_code = [                # optional checks, none implied by --strict
   "deprecated",
   "exhaustive-match",
 ]
-files = ["aiorinnai", "tests"]
+files = ["aiorinnai", "scripts", "tests"]
 # No global ignore_missing_imports. If a dependency ships no types, add a
 # [[tool.mypy.overrides]] entry for that module alone, with a comment saying why.
 
