@@ -9,13 +9,13 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
-from .const import (
+from .legacy_const import (
     GET_PAYLOAD_HEADERS,
     GET_USER_QUERY,
     GRAPHQL_ENDPOINT,
     build_graphql_payload,
 )
-from .errors import RequestError
+from .legacy_errors import RequestError
 
 if TYPE_CHECKING:
     from .types import UserInfo

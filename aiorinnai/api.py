@@ -24,9 +24,9 @@ from aiohttp.client_exceptions import (
 )
 from botocore.exceptions import BotoCoreError, ClientError
 
-from .const import CLIENT_ID, LOGGER, POOL_ID, POOL_REGION
+from .legacy_const import CLIENT_ID, LOGGER, POOL_ID, POOL_REGION
 from .device import Device
-from .errors import (
+from .legacy_errors import (
     AWS_EXCEPTIONS,
     CloudError,
     PasswordChangeRequired,

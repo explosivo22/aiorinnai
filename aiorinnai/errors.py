@@ -1,55 +1,59 @@
-"""Define package errors."""
+"""The errors aiorinnai raises.
+
+Every failure leaves a public method as one of four categories, so a caller
+can tell a wrong password from an outage from a bad response from a bad
+argument (CODING_STANDARDS.md §7.1):
+
+- `RinnaiAuthenticationError`: the Account must sign in again.
+- `RinnaiConnectionError`: the Rinnai cloud or the Water Heater could not be
+  reached; try again later.
+- `RinnaiApiError`: the Rinnai cloud answered, but rejected the request or sent
+  something the library cannot use.
+- `RinnaiValidationError`: an argument was refused before anything was sent.
+"""
+
+from __future__ import annotations
 
 
 class RinnaiError(Exception):
-    """Base exception for all Rinnai errors."""
+    """Base class for every error aiorinnai raises."""
 
 
-class RequestError(RinnaiError):
-    """Exception raised for HTTP/connection failures during API requests."""
+class RinnaiAuthenticationError(RinnaiError):
+    """The Account's credentials or tokens were rejected; sign in again."""
 
 
-class CloudError(RinnaiError):
-    """Base exception for AWS Cognito and cloud-related errors."""
+class RinnaiInvalidCredentialsError(RinnaiAuthenticationError):
+    """The password is wrong, or the refresh token has expired or been revoked."""
 
 
-class Unauthenticated(CloudError):
-    """Raised when authentication credentials are invalid or missing."""
+class RinnaiAccountNotFoundError(RinnaiAuthenticationError):
+    """No Account exists for the email address."""
 
 
-class UserNotFound(CloudError):
-    """Raised when the specified user account does not exist."""
+class RinnaiAccountNotConfirmedError(RinnaiAuthenticationError):
+    """The Account exists but its email address has not been confirmed."""
 
 
-class UserExists(CloudError):
-    """Raised when attempting to create a user that already exists."""
+class RinnaiPasswordResetRequiredError(RinnaiAuthenticationError):
+    """The Account must reset its password before it can sign in."""
 
 
-class UserNotConfirmed(CloudError):
-    """Raised when a user has not confirmed their email address."""
+class RinnaiConnectionError(RinnaiError):
+    """The Rinnai cloud could not be reached: a timeout, network failure or 5xx."""
 
 
-class PasswordChangeRequired(CloudError):
-    """Raised when a password change is required before authentication.
-
-    Args:
-        message: Optional custom message. Defaults to "Password change required."
-    """
-
-    def __init__(self, message: str = "Password change required.") -> None:
-        """Initialize a password change required error."""
-        super().__init__(message)
+class RinnaiRateLimitError(RinnaiConnectionError):
+    """The Rinnai cloud is throttling requests; try again later."""
 
 
-class UnknownError(CloudError):
-    """Raised when an unrecognized AWS error occurs."""
+class RinnaiApiError(RinnaiError):
+    """The Rinnai cloud rejected the request or sent a response that is unusable."""
 
 
-# Mapping of AWS Cognito error codes to exception classes
-AWS_EXCEPTIONS: dict[str, type[CloudError]] = {
-    "UserNotFoundException": UserNotFound,
-    "UserNotConfirmedException": UserNotConfirmed,
-    "UsernameExistsException": UserExists,
-    "NotAuthorizedException": Unauthenticated,
-    "PasswordResetRequiredException": PasswordChangeRequired,
-}
+class RinnaiNotFoundError(RinnaiApiError):
+    """The Rinnai cloud has no record of the Water Heater or Account asked for."""
+
+
+class RinnaiValidationError(RinnaiError, ValueError):
+    """An argument was refused before any request was sent."""

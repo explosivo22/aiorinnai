@@ -8,6 +8,7 @@ Example:
     import asyncio
     from aiorinnai import API
 
+
     async def main():
         api = API()
         await api.async_login("user@example.com", "password")
@@ -21,18 +22,34 @@ Example:
 
         await api.close()
 
+
     asyncio.run(main())
     ```
 """
 
+from __future__ import annotations
+
 from aiorinnai.api import API
+from aiorinnai.client import RinnaiClient
 from aiorinnai.device import Device
 from aiorinnai.errors import (
+    RinnaiAccountNotConfirmedError,
+    RinnaiAccountNotFoundError,
+    RinnaiApiError,
+    RinnaiAuthenticationError,
+    RinnaiConnectionError,
+    RinnaiError,
+    RinnaiInvalidCredentialsError,
+    RinnaiNotFoundError,
+    RinnaiPasswordResetRequiredError,
+    RinnaiRateLimitError,
+    RinnaiValidationError,
+)
+from aiorinnai.legacy_errors import (
     AWS_EXCEPTIONS,
     CloudError,
     PasswordChangeRequired,
     RequestError,
-    RinnaiError,
     Unauthenticated,
     UnknownError,
     UserExists,
@@ -63,8 +80,18 @@ __all__ = [
     "DeviceInfo",
     "PasswordChangeRequired",
     "RequestError",
-    # Base exceptions
+    "RinnaiAccountNotConfirmedError",
+    "RinnaiAccountNotFoundError",
+    "RinnaiApiError",
+    "RinnaiAuthenticationError",
+    "RinnaiClient",
+    "RinnaiConnectionError",
     "RinnaiError",
+    "RinnaiInvalidCredentialsError",
+    "RinnaiNotFoundError",
+    "RinnaiPasswordResetRequiredError",
+    "RinnaiRateLimitError",
+    "RinnaiValidationError",
     "ShadowData",
     "TemperatureUnit",
     "Unauthenticated",

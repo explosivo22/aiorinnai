@@ -84,7 +84,7 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 45. As an integration developer, I want the **Module** model (RWM200 or older Control-R), so that the right options and features are offered.
 46. As an integration developer, I want unknown enum values to come through as an explicit "unknown" with the raw value kept, so that new cloud values neither crash parsing nor get lost.
 47. As an integration developer, I want a response that lacks a field the library needs, or cannot be parsed, to raise an API error, so that bad data never turns into wrong state.
-48. As an integration developer, I want GraphQL errors in any response to raise an API error that carries the cloud's message, so that every query fails the same way.
+48. As an integration developer, I want GraphQL errors in any response to raise an API error that carries the cloud's message, so that every query fails the same way. ✅ slice 2 (the check is in the one GraphQL path; the queries land in slice 4)
 
 ### Temperature
 
@@ -154,14 +154,14 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 
 ### Transport behaviour
 
-91. As an integration developer, I want every request to have its own timeout (10 s by default, as the app uses), even on a session I supplied, so that a hung request never blocks a poll.
-92. As an integration developer, I want connection errors retried once by default, configurable, and HTTP error responses never retried, so that the library doesn't pile its retries on top of Home Assistant's.
-93. As an integration developer, I want timeouts, DNS failures, refused connections and 5xx responses to raise a connection error, so that Home Assistant marks the update failed and retries later.
-94. As an integration developer, I want other 4xx responses and malformed bodies to raise an API error, so that I can tell bugs from outages.
-95. As an integration developer, I want no raw aiohttp, asyncio, JSON or parsing exception to ever reach me, so that I only catch the library's errors.
-96. As an integration developer, I want the library never to close a session I supplied, so that Home Assistant's shared session survives.
-97. As a script author, I want the client to work as an async context manager with its own session when I supply none, so that quick scripts stay short.
-98. As an integration developer, I want an honest library user agent, so that Rinnai can see the traffic is from aiorinnai.
+91. As an integration developer, I want every request to have its own timeout (10 s by default, as the app uses), even on a session I supplied, so that a hung request never blocks a poll. ✅ slice 2 (tested at the transport; public-API tests follow with the first request method)
+92. As an integration developer, I want connection errors retried once by default, configurable, and HTTP error responses never retried, so that the library doesn't pile its retries on top of Home Assistant's. ✅ slice 2 (tested at the transport; public-API tests follow with the first request method)
+93. As an integration developer, I want timeouts, DNS failures, refused connections and 5xx responses to raise a connection error, so that Home Assistant marks the update failed and retries later. ✅ slice 2 (tested at the transport; public-API tests follow with the first request method)
+94. As an integration developer, I want other 4xx responses and malformed bodies to raise an API error, so that I can tell bugs from outages. ✅ slice 2 (tested at the transport; public-API tests follow with the first request method)
+95. As an integration developer, I want no raw aiohttp, asyncio, JSON or parsing exception to ever reach me, so that I only catch the library's errors. ✅ slice 2 (for the HTTP request path; Cognito and model parsing follow in slices 3 and 4)
+96. As an integration developer, I want the library never to close a session I supplied, so that Home Assistant's shared session survives. ✅ slice 2
+97. As a script author, I want the client to work as an async context manager with its own session when I supply none, so that quick scripts stay short. ✅ slice 2
+98. As an integration developer, I want an honest library user agent, so that Rinnai can see the traffic is from aiorinnai. ✅ slice 2
 99. As a user who pastes logs into public issues, I want no password, token, secret hash or Authorization header in any log line, repr or error message, so that my **Account** stays safe.
 100. As an integration developer, I want to know the cloud may show the old value for a few minutes after a command, so that I can show the new state optimistically. The library itself caches nothing.
 
@@ -255,6 +255,14 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 
      *Landed.* The old 0.5.1 files fail the strict gates, so `pyproject.toml` lists them in `LEGACY` blocks: ruff `extend-exclude`, a mypy `ignore_errors` override and coverage `omit`. Their runtime dependencies (pycognito, boto3, botocore, attrs) stay for now. **Every later slice deletes the old files it replaces, removes them from each `LEGACY` list and drops dependencies nothing uses any more, in the same commit.**
   2. errors and transport
+
+     *Landed.*
+     - The error tree is in `errors.py` and is exported. The 0.5.1 errors moved to `legacy_errors.py` and now derive from the new `RinnaiError`. The 0.5.1 constants moved to `legacy_const.py`, which frees `const.py` for the app's values.
+     - `transport.py` is the one request path. The auth slice plugs into it through its `TokenSource` protocol (`id_token`, `refresh_id_token`). `RinnaiClient` exists with its session, timeout and retry options, and has no request methods yet.
+     - Retries happen at once, with no backoff. Only timeouts and `ClientConnectionError` are retried. Any other aiohttp failure, such as a truncated body, is a connection error and is not retried. HTTP 429 raises `RinnaiRateLimitError`.
+     - The status is read from `resp.status`, never through `raise_for_status()`, whose error keeps the Authorization header in its `repr` (CODING_STANDARDS.md §8.4.3).
+     - aioresponses 0.7.9, the latest release, cannot build responses on aiohttp 3.14. The `mock` fixture in `tests/conftest.py` works around it.
+     - **Open for slice 6:** retrying a timeout can repeat a mutation the cloud already applied. That is harmless for shadow commands, which set state, but `CreateDeviceSchedule` could create a duplicate **Recirculation Schedule**. Decide there whether creates skip the retry.
   3. auth
   4. reads and models
   5. temperature, Recirculation, Vacation Mode, on/off, Maintenance Retrieval and timezone commands

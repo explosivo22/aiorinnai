@@ -39,7 +39,8 @@ dependencies = [
 [dependency-groups]
 dev = [
     "actionlint-py>=1.7",    # workflow lint; runs shellcheck over `run:` blocks
-    "aioresponses>=0.7.8",
+    "aioresponses>=0.7.8",   # aiohttp 3.14 needs the shim in tests/conftest.py
+    "hypothesis>=6.100",     # property tests (§12.12)
     "mypy>=1.18",
     "pre-commit>=4.0",
     "pytest>=9.0",           # native [tool.pytest] table and `strict`
@@ -73,11 +74,10 @@ packages = ["aiorinnai"]
 line-length = 88                     # formatter default; E501 stays on and the formatter wraps best-effort
 # target-version is deliberately unset: Ruff derives it from project.requires-python.
 extend-exclude = [                   # LEGACY 0.5.1
-  "aiorinnai/__init__.py",
   "aiorinnai/api.py",
-  "aiorinnai/const.py",
   "aiorinnai/device.py",
-  "aiorinnai/errors.py",
+  "aiorinnai/legacy_const.py",
+  "aiorinnai/legacy_errors.py",
   "aiorinnai/types.py",
   "aiorinnai/user.py",
   "tests/test_base.py",
@@ -183,11 +183,10 @@ files = ["aiorinnai", "tests"]
 # LEGACY 0.5.1: the old modules are not strict-typed and import untyped boto3 and
 # pycognito. ignore_errors (not exclude) because mypy still follows imports into them.
 module = [
-  "aiorinnai",
   "aiorinnai.api",
-  "aiorinnai.const",
   "aiorinnai.device",
-  "aiorinnai.errors",
+  "aiorinnai.legacy_const",
+  "aiorinnai.legacy_errors",
   "aiorinnai.types",
   "aiorinnai.user",
   "tests.test_base",
@@ -212,9 +211,9 @@ source = ["aiorinnai"]
 branch = true
 omit = [                             # LEGACY 0.5.1 (__init__.py only re-exports, so it stays measured)
   "aiorinnai/api.py",
-  "aiorinnai/const.py",
   "aiorinnai/device.py",
-  "aiorinnai/errors.py",
+  "aiorinnai/legacy_const.py",
+  "aiorinnai/legacy_errors.py",
   "aiorinnai/types.py",
   "aiorinnai/user.py",
 ]

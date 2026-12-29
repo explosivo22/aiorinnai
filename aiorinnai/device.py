@@ -10,7 +10,7 @@ import json
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from .const import (
+from .legacy_const import (
     GET_DEVICE_QUERY,
     GET_PAYLOAD_HEADERS,
     GRAPHQL_ENDPOINT,

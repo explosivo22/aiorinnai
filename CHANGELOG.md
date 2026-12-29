@@ -6,10 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `RinnaiClient`, the single client that will replace `API`. It takes an optional `aiohttp` session, which it never closes, and works as an async context manager. Its request methods arrive in later releases on the way to 0.6.0.
+- A new error tree. `RinnaiAuthenticationError` (with `RinnaiInvalidCredentialsError`, `RinnaiAccountNotFoundError`, `RinnaiAccountNotConfirmedError` and `RinnaiPasswordResetRequiredError`), `RinnaiConnectionError` (with `RinnaiRateLimitError`), `RinnaiApiError` (with `RinnaiNotFoundError`) and `RinnaiValidationError` all derive from `RinnaiError`.
+
 ### Changed
 
 - **Breaking:** Python 3.12 or later is required.
 - The package is built with hatchling. The source distribution now includes the tests.
+- `RinnaiError` is now the base of the new error tree. The 0.5.1 errors still derive from it, so `except RinnaiError` catches both.
 
 ### Removed
 

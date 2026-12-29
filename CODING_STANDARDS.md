@@ -200,12 +200,11 @@ The exact names are defined in `errors.py`. The four categories and their meanin
    try:
        async with self._session.request(method, url, json=body, headers=headers,
                                         timeout=self._timeout) as resp:
-           resp.raise_for_status()
-           data = await resp.json()
+           if resp.status >= 400:
+               raise error_for_status(resp.status, what)
+           raw = await resp.read()
    except TimeoutError as err:
        raise RinnaiConnectionError("Timed out talking to the Rinnai cloud") from err
-   except aiohttp.ClientResponseError as err:
-       raise _error_for_status(err) from err
    except aiohttp.ClientError as err:
        raise RinnaiConnectionError(f"Cannot reach the Rinnai cloud: {err}") from err
    ```
@@ -215,8 +214,8 @@ The exact names are defined in `errors.py`. The four categories and their meanin
 3. Map aiohttp's exceptions by their documented hierarchy. [aiohttp: hierarchy of exceptions](https://docs.aiohttp.org/en/stable/client_reference.html#hierarchy-of-exceptions)
    - `TimeoutError`: aiohttp's `ServerTimeoutError`, `ConnectionTimeoutError` and `SocketTimeoutError` all subclass it, and `asyncio.TimeoutError` has been an alias of it since 3.11. It maps to the connection error. [asyncio.TimeoutError](https://docs.python.org/3/library/asyncio-exceptions.html#asyncio.TimeoutError)
    - `ClientConnectionError` maps to the connection error.
-   - `ClientResponseError` 401/403 maps to the authentication error, after one token refresh and retry. 5xx maps to the connection error, and any other status to the API error. *(project convention)*
-   - `ContentTypeError` and invalid JSON map to the API error.
+   - An HTTP status of 401 or 403 maps to the authentication error; a 401 to a request that carries a token comes after one token refresh and retry. 5xx and 429 map to the connection error (429 to its rate-limit subclass), and any other status of 400 or above to the API error. *(project convention)*
+   - A body that is not valid JSON, or not the JSON shape expected, maps to the API error. Parse the bytes with `json.loads` rather than `resp.json()`, which rejects valid JSON sent with another content type (Cognito sends `application/x-amz-json-1.1`).
 4. Use `raise` with no argument to re-raise unchanged. Use `err.add_note(...)` to add context to an exception you re-raise, rather than wrapping it a second time. [tutorial: enriching exceptions with notes](https://docs.python.org/3/tutorial/errors.html#enriching-exceptions-with-notes)
 
 ### 7.3 Behaviour
@@ -268,9 +267,9 @@ The exact names are defined in `errors.py`. The four categories and their meanin
 2. Cleanup in `finally` must itself be quick and must not await anything that can hang without a timeout.
 
 ### 8.4 aiohttp session
-1. Take the session as a required constructor argument: `RinnaiClient(session: aiohttp.ClientSession, ...)`. The library MUST NOT create, close or reconfigure a session it was given. HA's Platinum `inject-websession` rule requires the library to "accept an HTTP session from the outside", and aiohttp's own guidance is "Don't create a session per request". [HA: inject-websession](https://contributors.home-assistant.io/core/quality-scale/inject-websession/), [aiohttp: make a request](https://docs.aiohttp.org/en/stable/client_quickstart.html#make-a-request)
+1. Take the session as the first constructor argument: `RinnaiClient(session: aiohttp.ClientSession | None = None, ...)`. Home Assistant always passes one. Without one, the client creates its own on first use and closes it in `close()`, so a quick script can use `async with RinnaiClient() as client:` (spec 0001). The library MUST NOT close or reconfigure a session it was given. HA's Platinum `inject-websession` rule requires the library to "accept an HTTP session from the outside", and aiohttp's own guidance is "Don't create a session per request". [HA: inject-websession](https://contributors.home-assistant.io/core/quality-scale/inject-websession/), [aiohttp: make a request](https://docs.aiohttp.org/en/stable/client_quickstart.html#make-a-request)
 2. Read the response inside the `async with session.request(...) as resp:` block, so the connection is released.
-3. Call `resp.raise_for_status()`; it raises `ClientResponseError` for status ≥ 400. Then parse with `await resp.json()`. [aiohttp: ClientResponse](https://docs.aiohttp.org/en/stable/client_reference.html#aiohttp.ClientResponse.raise_for_status)
+3. Check `resp.status` and raise the library error for 400 and above; do not call `resp.raise_for_status()`. The `ClientResponseError` it raises keeps the request headers, Authorization included, in its `request_info` and `repr`, so chaining it would carry the token into tracebacks (§10.1). [aiohttp: ClientResponse](https://docs.aiohttp.org/en/stable/client_reference.html#aiohttp.ClientResponse.raise_for_status)
 4. AppSync returns HTTP 200 with an `errors` array for GraphQL failures. Every GraphQL response MUST go through the one `errors` check in the request path before it is parsed. *(project convention; 0.5.1 checked `errors` in one query but not in another)*
 5. Do not set headers aiohttp already sets (`Host`, `Content-Length`). Set `Content-Type` correctly for the body: `json=` sends `application/json`. *(0.5.1 hand-set `Host` and labelled a JSON body `application/x-www-form-urlencoded`)*
 
@@ -363,7 +362,7 @@ async def set_temperature(self, water_heater: WaterHeater, *, temperature: int) 
 2. Set `asyncio_default_fixture_loop_scope = "function"`. Its unset default is changing, so pin it to stay stable. [pytest-asyncio: configuration](https://pytest-asyncio.readthedocs.io/en/latest/reference/configuration.html)
 3. pytest configuration lives **only** in `pyproject.toml`. Delete `pytest.ini`: "`pytest.ini` files take precedence over other files … even when empty", and options from multiple config files are never merged. [pytest: configuration file formats](https://docs.pytest.org/en/stable/reference/customize.html)
 4. Run pytest in strict mode (`strict = true`, pytest ≥ 9). This enables `strict_config`, `strict_markers`, `strict_parametrization_ids` and `strict_xfail`. Set `filterwarnings = ["error"]` so that deprecation and resource warnings fail the suite. [pytest: configuration options](https://docs.pytest.org/en/stable/reference/reference.html#configuration-options)
-5. Tests MUST NOT touch the network or need credentials. Mock every HTTP call with `aioresponses` (`with aioresponses() as mock:`, or a fixture that yields it). Never configure `passthrough`. Fake the LAN client with a local `asyncio.start_server` on `127.0.0.1` port 0, or with a fake transport behind the Protocol seam. [aioresponses](https://github.com/pnuckowski/aioresponses), [asyncio streams](https://docs.python.org/3/library/asyncio-stream.html)
+5. Tests MUST NOT touch the network or need credentials. Mock every HTTP call with `aioresponses` through the `mock` fixture in `tests/conftest.py`, which also makes aioresponses 0.7.9 work on aiohttp 3.14 and later. Never configure `passthrough`. Fake the LAN client with a local `asyncio.start_server` on `127.0.0.1` port 0, or with a fake transport behind the Protocol seam. [aioresponses](https://github.com/pnuckowski/aioresponses), [asyncio streams](https://docs.python.org/3/library/asyncio-stream.html)
 6. Test data comes from JSON fixtures in `tests/fixtures/`. Each fixture is shaped exactly like the selection set of the app's GraphQL document or REST response it stands for, per the APK reference. Once a live run (rule 11) captures a real response, it replaces the hand-made fixture, scrubbed of all personal data and tokens before commit. *(project convention)*
 7. Every public method MUST have tests that cover:
    - the success path, asserting the request that was sent (URL, method, body) as well as the result;
