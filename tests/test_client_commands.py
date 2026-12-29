@@ -100,6 +100,24 @@ async def test_a_temperature_within_the_water_heaters_own_limits_is_sent(
     ]
 
 
+async def test_limits_that_leave_nothing_still_let_a_wheel_value_through(
+    mock: aioresponses, session: aiohttp.ClientSession
+) -> None:
+    accept(mock)
+    inverted = water_heater(
+        shadow={
+            "minimum_domestic_temperature": "140",
+            "maximum_domestic_temperature": "120",
+        }
+    )
+
+    await client(session).set_temperature(inverted, temperature=185)
+
+    assert patches(mock) == [
+        {"set_priority_status": True, "set_domestic_temperature": 185}
+    ]
+
+
 @pytest.mark.parametrize(
     ("temperature", "unit"),
     [

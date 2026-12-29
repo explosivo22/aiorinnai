@@ -68,10 +68,16 @@ def temperature_options(minimum: int | None, maximum: int | None) -> tuple[int, 
             the app's default of 98.
         maximum: The shadow's ``maximum_domestic_temperature``, or None for
             the app's default of 140.
+
+    Returns:
+        The wheel values within the limits; or, when the limits leave none,
+        the whole wheel, as the app offers then (``updateTempWheelRange``).
     """
     low = _DEFAULT_MINIMUM_TEMPERATURE if minimum is None else minimum
     high = _DEFAULT_MAXIMUM_TEMPERATURE if maximum is None else maximum
-    return tuple(t for t in _TEMPERATURES if low <= t <= high)
+    # Limits that leave nothing, such as a minimum above the maximum, offer
+    # the whole wheel, as the app's does.
+    return tuple(t for t in _TEMPERATURES if low <= t <= high) or _TEMPERATURES
 
 
 def _celsius(fahrenheit: int) -> int:

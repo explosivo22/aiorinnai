@@ -133,14 +133,14 @@ Every command takes the `WaterHeater` snapshot, not a dict, and sends exactly th
 | `await api.device.stop_recirculation(dev)` | `await client.stop_recirculation(water_heater)` |
 | `await api.device.enable_vacation_mode(dev)` | `await client.set_vacation_mode(water_heater, enabled=True)` |
 | `await api.device.disable_vacation_mode(dev)` | `await client.set_vacation_mode(water_heater, enabled=False)`; as in the app, this also re-enables the Recirculation Schedules |
-| `await api.device.turn_on(dev)`, `turn_off(dev)` | `await client.set_operation_enabled(water_heater, enabled=True)` or `False`. **Unverified:** the official app never sends this; keep it out of anything users rely on until the smoke test proves it. |
+| `await api.device.turn_on(dev)`, `turn_off(dev)` | `await client.set_operation_enabled(water_heater, enabled=True)` or `False`. **Unverified:** the official app never sends this; keep it out of anything users rely on until the smoke script proves it against a real Account. That script is story 106, not yet written (slice 12). |
 | `await api.device.do_maintenance_retrieval(dev)` | `await client.request_maintenance_retrieval(water_heater)`; fresh values arrive in `info` on a later read |
 | none | `await client.set_timezone(water_heater, timezone=Timezone.CENTRAL)`: one of the app's 12 `Timezone`s, or its POSIX string |
 | `TemperatureUnit.celsius_to_fahrenheit()`, `fahrenheit_to_celsius()` | gone: `TemperatureUnit` is now a `StrEnum` naming the unit of an argument; Home Assistant converts units itself |
 
 **Allowed values for selectors.** Offer exactly these, and the commands will never refuse them:
 
-- `water_heater.temperature_options`: the app's wheel in °F (98–110 in steps of 2, then 110–185 in steps of 5), limited to the shadow's `minimum_domestic_temperature`/`maximum_domestic_temperature`, or to 98–140 when the shadow reports none. Use its first and last values as the entity's `min_temp`/`max_temp`. A value between them, such as 121, is refused.
+- `water_heater.temperature_options`: the app's wheel in °F (98–110 in steps of 2, then 110–185 in steps of 5), limited to the shadow's `minimum_domestic_temperature`/`maximum_domestic_temperature`, or to 98–140 when the shadow reports none. When the limits leave no value (a minimum above the maximum, say), it is the whole wheel, as in the app, so it is never empty. Use its first and last values as the entity's `min_temp`/`max_temp`. A value between them, such as 121, is refused.
 - `water_heater.recirculation_duration_options`: 5, 15, 30, 45, 60 on an RWM200; 5, 15, 30, 60, 120, 240, 360 on any other Module. The integration's default of 5 minutes is valid on both. While the Module is offline its model is unknown, so these are the Control-R durations, as in the app.
 - `Timezone`: the app's 12 timezones.
 

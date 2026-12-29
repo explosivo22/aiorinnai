@@ -381,8 +381,8 @@ All commands use `PATCH {apiBaseURL}/thing/{thing_name}/shadow` with the JSON bo
   - If an RWM200 reports more than 60, the app forces 60.
 - **[C]** **Temperature values** are always **°F integers** for Control-R. The UI shows Celsius only as a conversion, `round((F-32)*5/9)` (`OverviewViewModel.concatTemperature`).
   - Full wheel: `[98, 100, 102, 104, 106, 108, 110, 115, 120, 125, 130, 135, 140, 145, 150, 155, 160, 165, 170, 175, 180, 185]` (`ModuleDescriptor.MODULE_VERSION` = 155 **[I]**, from position in the sequence). The steps are 2 °F from 98 to 110, then 5 °F from 110 to 185.
-  - The wheel is filtered to `shadow.minimum_domestic_temperature ≤ t ≤ shadow.maximum_domestic_temperature` (defaults **98** and **140** when null or unparsable; `OverviewFragment.updateTempWheelRange`).
-  - `TemperatureLimitsHelper`: values ≤ 98 are treated as Celsius. Max selectable is 65 °C / 149 °F (`clampMaxTemp`), and min is clamped to ≤ max.
+  - The wheel is filtered to `shadow.minimum_domestic_temperature ≤ t ≤ shadow.maximum_domestic_temperature` (defaults **98** and **140** when null or unparsable, read with Kotlin's `toIntOrNull`; `OverviewFragment.updateTempWheelRange`). **When the filter leaves nothing, the wheel is the full array** (`if (iArrC1.length == 0) iArrC1 = this.fullTempArray`), so a minimum above the maximum, or limits off the wheel, offer 98–185.
+  - `TemperatureLimitsHelper`: values ≤ 98 are treated as Celsius. Max selectable is 65 °C / 149 °F (`clampMaxTemp`), and min is clamped to ≤ max. **It does not shape the Control-R wheel:** `updateTempWheelRange` never calls it, and in `features.medusa` only `MaximumTargetTempFragment` uses it, a screen that sends nothing. Its other users are the REHP heat-pump screens (checked 2026-12-29).
   - "Maximum target temperature" screen options are `[149, 150, …, 158]` °F; that screen only shows an alert and sends nothing (`MaximumTargetTempFragment`).
 - **[C]** **POSIX timezone strings** written to `shadow.timezone` (`resource/Common.timezones`, display names in `Common.zones`):
 

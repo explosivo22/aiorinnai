@@ -51,18 +51,34 @@ def test_limits_between_wheel_values_keep_only_the_values_inside() -> None:
     assert values.temperature_options(99, 112) == (100, 102, 104, 106, 108, 110)
 
 
+@pytest.mark.parametrize(
+    ("minimum", "maximum"),
+    [(140, 120), (60, 65), (186, 200), (111, 114)],
+    ids=["minimum above maximum", "celsius limits", "above the wheel", "between"],
+)
+def test_limits_that_leave_nothing_offer_the_whole_wheel_as_the_app_does(
+    minimum: int, maximum: int
+) -> None:
+    # OverviewFragment.updateTempWheelRange: an empty range falls back to
+    # fullTempArray.
+    assert values.temperature_options(minimum, maximum) == APP_WHEEL
+
+
 @given(
     st.one_of(st.none(), st.integers(-50, 250)),
     st.one_of(st.none(), st.integers(-50, 250)),
 )
-def test_options_are_the_wheel_values_within_the_limits(
+def test_options_are_never_empty_and_lie_within_the_limits(
     minimum: int | None, maximum: int | None
 ) -> None:
-    """Invariant: an option is on the wheel, and inside both limits."""
+    """Invariant: the options are never empty, are on the wheel, and either
+    all lie inside both limits or, when none would, are the whole wheel."""
     options = values.temperature_options(minimum, maximum)
     low = 98 if minimum is None else minimum
     high = 140 if maximum is None else maximum
-    assert options == tuple(t for t in APP_WHEEL if low <= t <= high)
+    assert options
+    assert set(options) <= set(APP_WHEEL)
+    assert options == APP_WHEEL or all(low <= t <= high for t in options)
 
 
 @pytest.mark.parametrize(

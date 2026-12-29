@@ -311,7 +311,9 @@ class WaterHeater(_Model):
 
         The app's wheel (98-110 in steps of 2, then 110-185 in steps of 5),
         limited to the shadow's minimum and maximum, or to 98-140 where the
-        shadow reports none. `RinnaiClient.set_temperature` takes only these.
+        shadow reports none. Limits that leave no value offer the whole
+        wheel, as the app does. `RinnaiClient.set_temperature` takes only
+        these.
         """
         shadow = self.shadow
         return values.temperature_options(

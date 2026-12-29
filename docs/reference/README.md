@@ -5,7 +5,10 @@ The official Android app, Rinnai Central (`com.rinnai.central`), is the source o
 - `apk-5.1.1.md`: findings from version 5.1.1 (build 358). It covers auth, endpoints, shadow commands, data model, Alert codes, timing, and the source class behind each fact. `[C]` marks a fact confirmed in code, `[I]` one that was inferred.
 - `graphql/`: the app's 15 GraphQL operations, one file each, byte-for-byte as the app sends them. The drift test compares the library's documents against these files (CODING_STANDARDS.md §12.13).
 
-## Checking a new app version
+## Decompiling the app
+
+Decompile when the findings are silent on a question, or when a new app version is out. For a question, steps 2 and 3 are enough; record the answer, with the class it came from, in `apk-<version>.md`.
+
 
 1. Put the APK in `.github/apks/`. That folder is git-excluded, so the APK is never committed.
 2. Decompile it into a new, empty folder outside the repo:
