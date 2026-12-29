@@ -7,7 +7,10 @@ app ships them to every phone (CODING_STANDARDS.md §10.5).
 
 from __future__ import annotations
 
-from typing import Final
+from typing import TYPE_CHECKING, Final
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 GRAPHQL_URL: Final = (
     "https://s34ox7kri5dsvdr43bfgp6qh6i.appsync-api.us-east-1.amazonaws.com/graphql"
@@ -26,7 +29,7 @@ CLIENT_SECRET: Final = "1qr15pqvv1plh1i318nbi8s8rahcd9ghdv79dhhgsv9mrj3hklmk"  #
 # keep refreshing through it until the next sign-in (ADR 0002).
 LEGACY_CLIENT_ID: Final = "5ghq3i6k4p9s7dfu34ckmec91"
 # Each app client the library refreshes through, and its secret if it has one.
-APP_CLIENT_SECRETS: Final[dict[str, str | None]] = {
+APP_CLIENT_SECRETS: Final[Mapping[str, str | None]] = {
     CLIENT_ID: CLIENT_SECRET,
     LEGACY_CLIENT_ID: None,
 }

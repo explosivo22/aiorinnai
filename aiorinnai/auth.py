@@ -13,9 +13,10 @@ import binascii
 import inspect
 import json
 import logging
+import secrets
 import time
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Final, TypedDict
+from typing import TYPE_CHECKING, Final, TypedDict, TypeGuard
 
 from aiorinnai.const import (
     APP_CLIENT_SECRETS,
@@ -39,7 +40,7 @@ from aiorinnai.errors import (
 from aiorinnai.srp import SrpSession, secret_hash, timestamp
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Mapping
+    from collections.abc import Callable, Mapping
 
     from aiorinnai.srp import RandomBytes
     from aiorinnai.transport import JSONObject, Transport
@@ -68,7 +69,8 @@ class Tokens(TypedDict):
     """The Cognito app client that issued the tokens and refreshes them."""
 
 
-type TokensCallback = Callable[[Tokens], Awaitable[None] | None]
+# Its result is ignored, unless it is awaitable: then it is awaited.
+type TokensCallback = Callable[[Tokens], object]
 
 _POOL_NAME: Final = USER_POOL_ID.split("_", 1)[1]
 _BAD_REQUEST: Final = 400
@@ -76,7 +78,7 @@ _TARGET_PREFIX: Final = "AWSCognitoIdentityProviderService."
 _CONTENT_TYPE: Final = "application/x-amz-json-1.1"
 _JWT_PARTS: Final = 3
 
-_ERRORS_BY_CODE: Final[dict[str, type[RinnaiError]]] = {
+_ERRORS_BY_CODE: Final[Mapping[str, type[RinnaiError]]] = {
     "NotAuthorizedException": RinnaiInvalidCredentialsError,
     "UserNotFoundException": RinnaiAccountNotFoundError,
     "UserNotConfirmedException": RinnaiAccountNotConfirmedError,
@@ -85,9 +87,12 @@ _ERRORS_BY_CODE: Final[dict[str, type[RinnaiError]]] = {
     "LimitExceededException": RinnaiRateLimitError,
     "TooManyFailedAttemptsException": RinnaiRateLimitError,
 }
+# Cognito reports too many wrong passwords as NotAuthorizedException with this
+# message; the app tells it apart by the text too (docs/reference §1.2).
+_ATTEMPTS_EXCEEDED: Final = "password attempts exceeded"
 
 
-def cognito_error(status: int, body: bytes) -> RinnaiError | None:
+def _cognito_error(status: int, body: bytes) -> RinnaiError | None:
     """Map a Cognito error response to the library error its code means.
 
     Cognito answers every failure it attributes to the caller with HTTP 400
@@ -111,11 +116,20 @@ def cognito_error(status: int, body: bytes) -> RinnaiError | None:
     if not isinstance(code, str):
         return None
     code = code.rsplit("#", 1)[-1]
+    message: object = parsed.get("message")
+    if (
+        code == "NotAuthorizedException"
+        and isinstance(message, str)
+        and _ATTEMPTS_EXCEEDED in message.lower()
+    ):
+        return RinnaiRateLimitError(
+            "Cognito refused the request: too many password attempts"
+        )
     error = _ERRORS_BY_CODE.get(code, RinnaiApiError)
     return error(f"Cognito refused the request: {code}")
 
 
-def jwt_claims(token: str) -> dict[str, object]:
+def _jwt_claims(token: str) -> dict[str, object]:
     """Return the claims of a JWT, read locally without checking its signature.
 
     Raises:
@@ -137,13 +151,15 @@ def jwt_claims(token: str) -> dict[str, object]:
 def parse_tokens(value: Mapping[str, object]) -> Tokens:
     """Check saved tokens and return them as `Tokens`.
 
-    The ID and access tokens may be empty, for tokens saved by 0.5.1, which
-    kept neither the ID token nor its expiry: an ``expires_at`` of 0 makes
-    the first request refresh them.
+    The expiry comes from the ID token's ``exp``, as the app reads it. The ID
+    and access tokens may be empty, for tokens saved by 0.5.1, which kept
+    neither the ID token nor its expiry: ``expires_at`` is then used, and 0
+    makes the first request refresh them.
 
     Raises:
-        RinnaiValidationError: A key is missing or has the wrong type, or the
-            app client is not one the library knows.
+        RinnaiValidationError: A key is missing or has the wrong type, the ID
+            token is not a JWT with an ``exp``, or the app client is not one
+            the library knows.
     """
 
     def text(key: str, *, required: bool) -> str:
@@ -153,15 +169,24 @@ def parse_tokens(value: Mapping[str, object]) -> Tokens:
         return item
 
     expires_at = value.get("expires_at")
-    if not isinstance(expires_at, int) or isinstance(expires_at, bool):
+    if not _is_int(expires_at):
         raise RinnaiValidationError("Saved tokens need an expires_at integer")
+    id_token = text("id_token", required=False)
+    if id_token:
+        try:
+            expires_at = _expiry(id_token)
+        except RinnaiApiError:
+            # from None: the parse error adds nothing the message lacks.
+            raise RinnaiValidationError(
+                "Saved tokens hold an ID token that is not a Cognito JWT"
+            ) from None
     client_id = text("client_id", required=True)
     if client_id not in APP_CLIENT_SECRETS:
         raise RinnaiValidationError(
             f"Saved tokens name an unknown app client: {client_id}"
         )
     return {
-        "id_token": text("id_token", required=False),
+        "id_token": id_token,
         "access_token": text("access_token", required=False),
         "refresh_token": text("refresh_token", required=True),
         "expires_at": expires_at,
@@ -184,11 +209,16 @@ def _object(container: Mapping[str, object], key: str, what: str) -> JSONObject:
     return item
 
 
+def _is_int(value: object) -> TypeGuard[int]:
+    """Whether ``value`` is an int, and not a bool (which JSON keeps apart)."""
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
 def _expiry(id_token: str) -> int:
-    exp = jwt_claims(id_token).get("exp")
-    if not isinstance(exp, int) or isinstance(exp, bool):
-        raise RinnaiApiError("Cognito sent an ID token with no exp claim")
-    return exp
+    exp = _jwt_claims(id_token).get("exp")
+    if _is_int(exp):
+        return exp
+    raise RinnaiApiError("Cognito sent an ID token with no exp claim")
 
 
 class Auth:
@@ -206,7 +236,7 @@ class Auth:
         self._transport = transport
         self._tokens = tokens
         self._on_tokens_updated = on_tokens_updated
-        self._random_bytes = random_bytes
+        self._random_bytes = random_bytes or secrets.token_bytes
         self._lock = asyncio.Lock()
         # The tokens the caller already has: the callback fires for others.
         self._reported = tokens
@@ -229,10 +259,7 @@ class Auth:
             raise RinnaiAuthenticationError(
                 "The client has no ID token yet: sign in or make a request first"
             )
-        sub = jwt_claims(tokens["id_token"]).get("sub")
-        if not isinstance(sub, str) or not sub:
-            raise RinnaiApiError("Cognito sent an ID token with no sub claim")
-        return sub
+        return _string(_jwt_claims(tokens["id_token"]), "sub", "an ID token")
 
     async def sign_in(self, email: str, password: str) -> None:
         """Sign in with SRP through the current app client, as the app does.
@@ -244,11 +271,7 @@ class Auth:
                 throttling (`RinnaiRateLimitError`).
             RinnaiApiError: Cognito sent something the library cannot use.
         """
-        srp = (
-            SrpSession(_POOL_NAME)
-            if self._random_bytes is None
-            else SrpSession(_POOL_NAME, random_bytes=self._random_bytes)
-        )
+        srp = SrpSession(_POOL_NAME, random_bytes=self._random_bytes)
         async with self._lock:
             challenge = await self._call(
                 "InitiateAuth",
@@ -265,9 +288,7 @@ class Auth:
             if challenge.get("ChallengeName") != "PASSWORD_VERIFIER":
                 raise RinnaiApiError("Cognito did not send the SRP challenge")
             parameters = _object(challenge, "ChallengeParameters", "the challenge")
-            username = parameters.get("USERNAME", email)
-            if not isinstance(username, str) or not username:
-                raise RinnaiApiError("Cognito sent the challenge with a bad USERNAME")
+            username = _string(parameters, "USERNAME", "the challenge")
             secret_block = _string(parameters, "SECRET_BLOCK", "the challenge")
             now = timestamp(datetime.now(UTC))
             responses = {
@@ -306,7 +327,7 @@ class Auth:
                 result, username=username, client_id=CLIENT_ID, refresh_token=None
             )
             _LOGGER.debug("Signed in through app client %s", CLIENT_ID)
-        await self._notify()
+            await self._notify()
 
     async def id_token(self) -> str:
         """Return the ID token, refreshing first if it expires within 5 minutes.
@@ -323,9 +344,8 @@ class Auth:
             # Another task may have refreshed while this one waited.
             if self._expiring(self._require()):
                 await self._refresh()
-            refreshed = self._require()["id_token"]
-        await self._notify()
-        return refreshed
+            await self._notify()
+            return self._require()["id_token"]
 
     async def refresh_id_token(self, rejected: str) -> str:
         """Refresh because the cloud refused ``rejected``, unless done already.
@@ -338,9 +358,8 @@ class Auth:
         async with self._lock:
             if self._require()["id_token"] == rejected:
                 await self._refresh()
-            refreshed = self._require()["id_token"]
-        await self._notify()
-        return refreshed
+            await self._notify()
+            return self._require()["id_token"]
 
     def _require(self) -> Tokens:
         if self._tokens is None:
@@ -412,11 +431,14 @@ class Auth:
                 "Content-Type": _CONTENT_TYPE,
             },
             body=body,
-            error_body=cognito_error,
+            error_body=_cognito_error,
         )
 
     async def _notify(self) -> None:
         """Hand new tokens to the callback, once per change.
+
+        Called holding the lock, so callbacks run in the order the tokens
+        were issued and a slow one cannot save an older set last.
 
         A failing callback is logged, never raised: the tokens are already in
         use, and the request that refreshed them should still succeed (§8.6).

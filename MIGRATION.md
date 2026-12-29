@@ -32,7 +32,7 @@ The client signs in exactly as the official app does: Cognito SRP through the ap
 | `await api.async_renew_access_token(email, access_token, refresh_token)` on every setup | `RinnaiClient(session=..., tokens=entry.data["tokens"], on_tokens_updated=...)`: the client refreshes on its own |
 | `await api.async_check_token()` | gone: every request checks expiry from the JWT, locally |
 | `api.access_token`, `api.refresh_token`, `api.id_token` | `client.tokens`: a copy of all of them as one `Tokens` dict, or `None` before sign-in |
-| the integration compares and saves new tokens after each poll | `on_tokens_updated(tokens)` fires after every sign-in and refresh; save `tokens` to the config entry there. It may be sync or async; an exception from it is logged, not raised. |
+| the integration compares and saves new tokens after each poll | `on_tokens_updated(tokens)` fires after every sign-in and refresh, in the order the tokens were issued; save `tokens` to the config entry there. It may be sync or async (`TokensCallback`); an exception from it is logged, not raised. |
 | `CONF_STORED_PASSWORD`, kept to sign in again | not needed: store only the `Tokens` dict. When the refresh token stops working, the client raises `RinnaiInvalidCredentialsError`; start reauth. |
 | the email as the config entry's unique id | `client.account_id`, the Account's Cognito `sub`, which never changes. Compare it after a reauth to make sure the same Account signed in. |
 
@@ -43,7 +43,7 @@ The client signs in exactly as the official app does: Cognito SRP through the ap
     "id_token": "...",
     "access_token": "...",
     "refresh_token": "...",
-    "expires_at": 1767225600,  # the ID token's exp, Unix seconds
+    "expires_at": 1767225600,  # the ID token's exp, Unix seconds; read from the ID token on restore
     "username": "...",         # the Cognito username, for the secret hash
     "client_id": "42iagb39nn9vukjmphb9tda8g8",
 }

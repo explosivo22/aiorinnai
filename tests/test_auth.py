@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from typing import TYPE_CHECKING
 
 import pytest
@@ -16,7 +17,7 @@ from hypothesis import strategies as st
 from yarl import URL
 
 import aiorinnai
-from aiorinnai.auth import Auth, cognito_error, jwt_claims, parse_tokens
+from aiorinnai.auth import Auth, _cognito_error, _jwt_claims, parse_tokens
 from aiorinnai.transport import Transport
 from tests.tokens import (
     ACCOUNT_ID,
@@ -36,7 +37,7 @@ if TYPE_CHECKING:
 
 
 def test_jwt_claims_reads_the_payload() -> None:
-    assert jwt_claims(jwt(exp=1_800_000_000, sub="abc")) == {
+    assert _jwt_claims(jwt(exp=1_800_000_000, sub="abc")) == {
         "exp": 1_800_000_000,
         "sub": "abc",
     }
@@ -55,7 +56,7 @@ def test_jwt_claims_reads_the_payload() -> None:
 )
 def test_a_malformed_jwt_is_an_api_error(token: str) -> None:
     with pytest.raises(aiorinnai.RinnaiApiError):
-        jwt_claims(token)
+        _jwt_claims(token)
 
 
 def cognito_body(code: str, message: str = "Some message") -> bytes:
@@ -79,14 +80,23 @@ def cognito_body(code: str, message: str = "Some message") -> bytes:
 def test_each_cognito_code_maps_to_its_error(
     code: str, error: type[aiorinnai.RinnaiError]
 ) -> None:
-    mapped = cognito_error(400, cognito_body(code))
+    mapped = _cognito_error(400, cognito_body(code))
 
     assert type(mapped) is error
     assert code in str(mapped)
 
 
+def test_too_many_password_attempts_is_throttling_not_a_wrong_password() -> None:
+    """Cognito reports it as NotAuthorizedException; the app tells it by its text."""
+    mapped = _cognito_error(
+        400, cognito_body("NotAuthorizedException", "Password attempts exceeded")
+    )
+
+    assert type(mapped) is aiorinnai.RinnaiRateLimitError
+
+
 def test_a_namespaced_code_maps_like_the_bare_code() -> None:
-    mapped = cognito_error(
+    mapped = _cognito_error(
         400, cognito_body("com.amazonaws.cognito#UserNotFoundException")
     )
 
@@ -94,7 +104,7 @@ def test_a_namespaced_code_maps_like_the_bare_code() -> None:
 
 
 def test_cognitos_message_stays_out_of_the_error() -> None:
-    mapped = cognito_error(
+    mapped = _cognito_error(
         400, cognito_body("InvalidParameterException", "someone@example.com is bad")
     )
 
@@ -114,19 +124,35 @@ def test_cognitos_message_stays_out_of_the_error() -> None:
 def test_other_error_responses_fall_back_to_the_status(
     status: int, body: bytes
 ) -> None:
-    assert cognito_error(status, body) is None
+    assert _cognito_error(status, body) is None
 
 
 @given(st.text())
 def test_every_cognito_code_maps_to_a_library_error(code: str) -> None:
     """Invariant: any code in a 400 body maps to a RinnaiError; none is dropped."""
-    assert isinstance(cognito_error(400, cognito_body(code)), aiorinnai.RinnaiError)
+    assert isinstance(_cognito_error(400, cognito_body(code)), aiorinnai.RinnaiError)
 
 
 def test_parse_tokens_returns_valid_saved_tokens() -> None:
     tokens = saved_tokens()
 
     assert parse_tokens(dict(tokens)) == tokens
+
+
+def test_parse_tokens_reads_the_expiry_from_the_id_token() -> None:
+    tokens = saved_tokens()
+
+    parsed = parse_tokens({**tokens, "expires_at": 0})
+
+    assert parsed["expires_at"] == _jwt_claims(tokens["id_token"])["exp"]
+
+
+@pytest.mark.parametrize("token", ["not-a-jwt", jwt(sub="no-exp"), jwt(exp="soon")])
+def test_parse_tokens_refuses_an_id_token_that_is_not_a_cognito_jwt(
+    token: str,
+) -> None:
+    with pytest.raises(aiorinnai.RinnaiValidationError):
+        parse_tokens({**saved_tokens(), "id_token": token})
 
 
 def test_parse_tokens_accepts_the_old_app_client() -> None:
@@ -229,7 +255,7 @@ async def test_an_id_token_within_five_minutes_of_expiry_is_refreshed_first(
 
     token = await auth.id_token()
 
-    assert jwt_claims(token)["name"] == "refreshed"
+    assert _jwt_claims(token)["name"] == "refreshed"
     assert refresh_bodies(mock) == [
         {
             "AuthFlow": "REFRESH_TOKEN_AUTH",
@@ -277,7 +303,7 @@ async def test_tokens_saved_by_0_5_1_refresh_on_first_use(
     )
     auth, _ = make_auth(session, restored)
 
-    assert jwt_claims(await auth.id_token())["name"] == "refreshed"
+    assert _jwt_claims(await auth.id_token())["name"] == "refreshed"
     assert auth.account_id == ACCOUNT_ID
 
 
@@ -416,7 +442,7 @@ async def test_a_401_refreshes_and_retries_with_the_new_token(
         call.kwargs["headers"] for call in mock.requests[("GET", URL(SHADOW))]
     )
     assert first["Authorization"] == f"Bearer {tokens['id_token']}"
-    assert jwt_claims(second["Authorization"].removeprefix("Bearer "))["name"] == (
+    assert _jwt_claims(second["Authorization"].removeprefix("Bearer "))["name"] == (
         "refreshed"
     )
     assert len(reported) == 1
@@ -434,3 +460,77 @@ async def test_a_token_refreshed_by_another_request_is_not_refreshed_again(
 
     assert current == again != stale
     assert len(refresh_bodies(mock)) == 1
+
+
+async def test_tokens_are_reported_in_the_order_they_were_issued(
+    mock: aioresponses, session: aiohttp.ClientSession
+) -> None:
+    mock.post(COGNITO, payload=refreshed(name="first"))
+    mock.post(COGNITO, payload=refreshed(name="second"))
+    saved: list[object] = []
+
+    async def slow_save(tokens: Tokens) -> None:
+        name = _jwt_claims(tokens["id_token"])["name"]
+        if name == "first":
+            await asyncio.sleep(0.02)  # the second refresh happens meanwhile
+        saved.append(name)
+
+    auth = Auth(
+        Transport(session, request_timeout=10.0, connection_retries=1),
+        tokens=saved_tokens(expires_in=0),
+        on_tokens_updated=slow_save,
+        random_bytes=None,
+    )
+
+    async def rejected_after_first_refresh() -> None:
+        await asyncio.sleep(0.01)
+        current = auth.tokens
+        assert current is not None
+        await auth.refresh_id_token(current["id_token"])
+
+    async with asyncio.TaskGroup() as group:
+        group.create_task(auth.id_token())
+        group.create_task(rejected_after_first_refresh())
+
+    assert saved == ["first", "second"]
+
+
+async def test_no_secret_reaches_the_log_or_an_error_on_refresh(
+    mock: aioresponses,
+    session: aiohttp.ClientSession,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="aiorinnai")
+    tokens = saved_tokens()
+    mock.get(SHADOW, status=401)
+    mock.post(COGNITO, payload=refreshed())
+    mock.get(SHADOW, status=401)
+    auth, transport = make_auth(session, tokens)
+    with pytest.raises(aiorinnai.RinnaiAuthenticationError) as rejected:
+        await transport.request_json("GET", SHADOW, tokens=auth)
+    mock.post(
+        COGNITO,
+        status=400,
+        body=json.dumps({"__type": "NotAuthorizedException", "message": "Revoked"}),
+    )
+    current = auth.tokens
+    assert current is not None
+    with pytest.raises(aiorinnai.RinnaiInvalidCredentialsError) as revoked:
+        await auth.refresh_id_token(current["id_token"])
+
+    secrets = (
+        tokens["id_token"],
+        tokens["refresh_token"],
+        current["id_token"],
+        current["access_token"],
+        SECRET_HASH_ACCOUNT_ID,
+    )
+    texts = [caplog.text]
+    for error in (rejected.value, revoked.value):
+        chain: BaseException | None = error
+        while chain is not None:
+            texts += [str(chain), repr(chain)]
+            chain = chain.__cause__ or chain.__context__
+    for text in texts:
+        for secret in secrets:
+            assert secret not in text

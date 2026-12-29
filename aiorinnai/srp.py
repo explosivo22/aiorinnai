@@ -12,6 +12,7 @@ import base64
 import binascii
 import hashlib
 import hmac
+import re
 import secrets
 from typing import TYPE_CHECKING, Final, override
 
@@ -41,10 +42,12 @@ _N_HEX: Final = (
     "BBE117577A615D6C770988C0BAD946E208E24FA074E5AB31"
     "43DB5BFCE0FD108E4B82D120A93AD2CAFFFFFFFFFFFFFFFF"
 )
-N: Final = int(_N_HEX, 16)
+_N: Final = int(_N_HEX, 16)
 _G: Final = 2
 _INFO: Final = b"Caldera Derived Key\x01"
 _RANDOM_SIZE: Final = 128  # bytes of the private ephemeral, as Amplify draws
+# Plain hex digits only: int(..., 16) would also take a sign, "0x" or spaces.
+_HEX: Final = re.compile(r"[0-9a-fA-F]+")
 
 _WEEKDAYS: Final = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 _MONTHS: Final = (
@@ -57,15 +60,12 @@ def _hash_hex(hex_string: str) -> int:
     return int(hashlib.sha256(bytes.fromhex(hex_string)).hexdigest(), 16)
 
 
-def _pad_hex(value: int | str) -> str:
-    """Hex as AWS hashes it: even length, never read as negative.
-
-    A string is padded as it is, leading zeros kept, as AWS pads the salt.
-    """
-    hex_string = value if isinstance(value, str) else f"{value:x}"
+def _pad_hex(value: int) -> str:
+    """Hex of ``value`` as AWS hashes it: even length, never read as negative."""
+    hex_string = f"{value:x}"
     if len(hex_string) % 2:
         return f"0{hex_string}"
-    if hex_string[0] in "89abcdefABCDEF":
+    if hex_string[0] in "89abcdef":
         return f"00{hex_string}"
     return hex_string
 
@@ -108,8 +108,8 @@ class SrpSession:
             random_bytes: The random source; tests pass a fixed one.
         """
         self._pool_name = pool_name
-        self._a = int.from_bytes(random_bytes(_RANDOM_SIZE), "big") % N
-        self._big_a = pow(_G, self._a, N)
+        self._a = int.from_bytes(random_bytes(_RANDOM_SIZE), "big") % _N
+        self._big_a = pow(_G, self._a, _N)
 
     @override
     def __repr__(self) -> str:
@@ -140,26 +140,30 @@ class SrpSession:
             secret_block: The challenge's ``SECRET_BLOCK``, base64.
             timestamp: The `timestamp` sent alongside the signature.
 
+        Amplify reads ``SALT`` and ``SRP_B`` as integers, so leading zero
+        bytes in them do not count. Amplify also aborts when ``u`` is 0; that
+        needs a SHA-256 of 0, so it is not checked.
+
         Raises:
             RinnaiApiError: The challenge is malformed or unsafe to answer.
         """
-        if not salt_hex:
-            raise RinnaiApiError("Cognito sent an SRP challenge with no salt")
+        if not (_HEX.fullmatch(salt_hex) and _HEX.fullmatch(b_hex)):
+            raise RinnaiApiError("Cognito sent an SRP challenge that is not hex")
         try:
-            big_b = int(b_hex, 16)
-            salt = _pad_hex(salt_hex)
-            bytes.fromhex(salt)  # refuse a salt that is not hex
             block = base64.b64decode(secret_block, validate=True)
-        except (ValueError, binascii.Error) as err:
-            raise RinnaiApiError("Cognito sent a malformed SRP challenge") from err
-        if big_b % N == 0:
+        except binascii.Error:
+            # from None: the decoder's message can quote the input (§10.1).
+            raise RinnaiApiError("Cognito sent a malformed SRP challenge") from None
+        big_b = int(b_hex, 16)
+        salt = _pad_hex(int(salt_hex, 16))
+        if big_b % _N == 0:
             raise RinnaiApiError("Cognito sent an SRP challenge that is unsafe")
         u = _hash_hex(_pad_hex(self._big_a) + _pad_hex(big_b))
         identity = hashlib.sha256(
             f"{self._pool_name}{user_id}:{password}".encode()
         ).hexdigest()
         x = _hash_hex(salt + identity)
-        s = pow(big_b - _K * pow(_G, x, N), self._a + u * x, N)
+        s = pow(big_b - _K * pow(_G, x, _N), self._a + u * x, _N)
         prk = hmac.new(
             bytes.fromhex(_pad_hex(u)), bytes.fromhex(_pad_hex(s)), hashlib.sha256
         ).digest()

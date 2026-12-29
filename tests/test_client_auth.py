@@ -278,7 +278,7 @@ def test_the_account_id_needs_an_id_token() -> None:
 
 
 def test_an_id_token_without_a_subject_is_an_api_error() -> None:
-    restored = {**saved_tokens(), "id_token": jwt(exp=1)}
+    restored = {**saved_tokens(), "id_token": jwt(exp=2_000_000_000)}
     rinnai = aiorinnai.RinnaiClient(tokens=restored)  # type: ignore[arg-type]  # a test shape
 
     with pytest.raises(aiorinnai.RinnaiApiError):
@@ -463,20 +463,20 @@ async def test_a_response_the_library_cannot_use_raises_the_api_error(
     assert rinnai.tokens is None
 
 
-async def test_the_challenge_username_defaults_to_the_email(
-    mock: aioresponses, session: aiohttp.ClientSession
+@pytest.mark.parametrize(
+    "missing", ["USERNAME", "USER_ID_FOR_SRP", "SALT", "SRP_B", "SECRET_BLOCK"]
+)
+async def test_a_challenge_without_a_parameter_raises_the_api_error(
+    mock: aioresponses, session: aiohttp.ClientSession, missing: str
 ) -> None:
     parameters = dict(CHALLENGE["ChallengeParameters"])
-    del parameters["USERNAME"]
-    challenge_then_result = {**CHALLENGE, "ChallengeParameters": parameters}
-    mock.post(COGNITO, payload=challenge_then_result)
-    mock.post(COGNITO, payload=SIGNED_IN)
-    rinnai = client(session)
+    del parameters[missing]
+    mock.post(COGNITO, payload={**CHALLENGE, "ChallengeParameters": parameters})
 
-    await rinnai.sign_in(EMAIL, PASSWORD)
+    with pytest.raises(aiorinnai.RinnaiApiError):
+        await client(session).sign_in(EMAIL, PASSWORD)
 
-    assert rinnai.tokens is not None
-    assert rinnai.tokens["username"] == EMAIL
+    assert len(cognito_calls(mock)) == 1
 
 
 async def test_no_secret_reaches_the_log_an_error_or_a_repr(
@@ -501,6 +501,11 @@ async def test_no_secret_reaches_the_log_an_error_or_a_repr(
         SECRET_HASH_EMAIL,
         SECRET_HASH_USER_ID,
     )
-    for text in (caplog.text, str(caught.value), repr(caught.value), repr(rinnai)):
+    texts = [caplog.text, repr(rinnai)]
+    chain: BaseException | None = caught.value
+    while chain is not None:
+        texts += [str(chain), repr(chain)]
+        chain = chain.__cause__ or chain.__context__
+    for text in texts:
         for secret in secrets:
             assert secret not in text

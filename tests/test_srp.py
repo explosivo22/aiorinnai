@@ -14,7 +14,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 import aiorinnai
-from aiorinnai.srp import N, SrpSession, secret_hash, timestamp
+from aiorinnai.srp import _N, SrpSession, secret_hash, timestamp
 
 POOL_NAME = "OcwpRQbMM"
 CLIENT_ID = "42iagb39nn9vukjmphb9tda8g8"
@@ -95,7 +95,7 @@ def test_a_wrong_password_gives_another_signature() -> None:
     assert signature != SIGNATURE
 
 
-@pytest.mark.parametrize("b_hex", ["0", f"{N:x}", f"{2 * N:x}"])
+@pytest.mark.parametrize("b_hex", ["0", f"{_N:x}", f"{2 * _N:x}"])
 def test_a_server_value_that_is_zero_modulo_n_is_refused(b_hex: str) -> None:
     with pytest.raises(aiorinnai.RinnaiApiError):
         session().signature(
@@ -113,6 +113,10 @@ def test_a_server_value_that_is_zero_modulo_n_is_refused(b_hex: str) -> None:
     [
         ("not hex", "ab", SECRET_BLOCK),
         ("", "ab", SECRET_BLOCK),
+        (SALT, "-5", SECRET_BLOCK),
+        (SALT, "0xab", SECRET_BLOCK),
+        ("+ab", "ab", SECRET_BLOCK),
+        (SALT, " ab", SECRET_BLOCK),
         (SALT, "not hex", SECRET_BLOCK),
         (SALT, "ab", "not base64!"),
     ],
@@ -156,6 +160,48 @@ def test_a_salt_with_a_high_first_digit_is_padded_as_aws_pads_it() -> None:
     )
 
     assert signature == SIGNATURE_F0
+
+
+def test_the_salt_is_padded_as_a_number_as_amplify_pads_it() -> None:
+    """Amplify reads SALT as an integer, so leading zero bytes do not count."""
+
+    def sign(salt_hex: str) -> str:
+        return session().signature(
+            user_id=USER_ID,
+            password=PASSWORD,
+            salt_hex=salt_hex,
+            b_hex=B_HEX,
+            secret_block=SECRET_BLOCK,
+            timestamp=TIMESTAMP,
+        )
+
+    assert sign("0012ab") == sign("12ab")
+    # pycognito's known answer for the salt "0abc", the padded form of "abc".
+    assert sign("abc") == "CVW5VkNSIHFthg/qbTBIeRMbjMdttiAhZYLnrg4W3q4="
+    assert sign("00" + SALT) == SIGNATURE
+
+
+@pytest.mark.parametrize(
+    ("b_hex", "secret_block"),
+    [("zz-srp-b-value", SECRET_BLOCK), (B_HEX, "zz-secret-block!")],
+)
+def test_a_malformed_challenge_never_shows_its_input(
+    b_hex: str, secret_block: str
+) -> None:
+    with pytest.raises(aiorinnai.RinnaiApiError) as caught:
+        session().signature(
+            user_id=USER_ID,
+            password=PASSWORD,
+            salt_hex=SALT,
+            b_hex=b_hex,
+            secret_block=secret_block,
+            timestamp=TIMESTAMP,
+        )
+
+    assert caught.value.__cause__ is None
+    shown = caught.value.__context__ if not caught.value.__suppress_context__ else None
+    for text in (str(caught.value), repr(shown)):
+        assert "zz-" not in text
 
 
 def test_each_session_draws_its_own_random_value() -> None:

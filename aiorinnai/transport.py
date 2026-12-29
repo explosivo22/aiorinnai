@@ -338,9 +338,9 @@ class Transport:
             if signal_unauthorized and resp.status == _UNAUTHORIZED:
                 raise _UnauthorizedError
             if resp.status >= _CLIENT_ERROR:
-                if error_body is not None and (
-                    mapped := error_body(resp.status, await resp.read())
-                ):
-                    raise mapped
+                if error_body is not None:
+                    mapped = error_body(resp.status, await resp.read())
+                    if mapped is not None:
+                        raise mapped
                 raise error_for_status(resp.status, target, authorized=authorized)
             return await resp.read()
