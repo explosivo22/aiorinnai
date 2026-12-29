@@ -39,18 +39,18 @@ jobs:
       id: get_version
       run: |
         VERSION=$(python -c "import aiorinnai; print(aiorinnai.__version__)")
-        echo "version=$VERSION" >> $GITHUB_OUTPUT
-        echo "tag=$VERSION" >> $GITHUB_OUTPUT
+        echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+        echo "tag=$VERSION" >> "$GITHUB_OUTPUT"
 
     - name: Check if tag exists
       id: check_tag
       run: |
         git fetch --tags
-        if git tag -l "${{ steps.get_version.outputs.version }}" | grep -q .; then
-          echo "exists=true" >> $GITHUB_OUTPUT
+        if [ -n "$(git tag -l "${{ steps.get_version.outputs.version }}")" ]; then
+          echo "exists=true" >> "$GITHUB_OUTPUT"
           echo "Tag ${{ steps.get_version.outputs.version }} already exists, skipping release"
         else
-          echo "exists=false" >> $GITHUB_OUTPUT
+          echo "exists=false" >> "$GITHUB_OUTPUT"
           echo "Tag ${{ steps.get_version.outputs.version }} does not exist, will create release"
         fi
 

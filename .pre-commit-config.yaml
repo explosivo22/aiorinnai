@@ -43,3 +43,13 @@ repos:
         types_or: [python, pyi]
         pass_filenames: false   # check the whole project as configured in pyproject.toml
         require_serial: true
+      - id: actionlint
+        name: actionlint
+        entry: actionlint
+        language: system
+        files: ^\.github/workflows/.*\.ya?ml$
+      - id: shellcheck
+        name: shellcheck
+        entry: shellcheck
+        language: system
+        types: [shell]

@@ -48,6 +48,12 @@ jobs:
     - name: Type checking
       run: mypy
 
+    - name: Lint workflows and shell scripts
+      if: matrix.python-version == '3.12'
+      run: |
+        actionlint
+        shellcheck scripts/doctor scripts/release-notes
+
     - name: Run tests with coverage
       run: pytest --cov --cov-report=xml --cov-report=term-missing
 
