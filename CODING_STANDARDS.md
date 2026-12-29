@@ -9,11 +9,10 @@ These standards apply to all code in this repository. Read them before you write
 ## 1. Scope and precedence
 
 1. This file governs **how code is written**: style, typing, design, errors, logging, tests, tooling, packaging.
-2. [CLAUDE.md](CLAUDE.md) governs **workflow**: commands, gotchas, versioning, and when to update [.github/mistakes.md](.github/mistakes.md). Read `.github/mistakes.md` before changing anything.
-3. Where CLAUDE.md's *Layout* or *Conventions* sections describe the pre-rewrite code (attrs classes, `LOGGER` in `const.py`, Python 3.11, `run_in_executor` for pycognito), new and rewritten code follows **this file**, and CLAUDE.md is updated in the same change.
-4. Commits follow [.github/instructions/commits.instructions.md](.github/instructions/commits.instructions.md). Versioning follows the SimVer section of CLAUDE.md. Neither is repeated here.
-5. Domain names come from [GLOSSARY.md](GLOSSARY.md) (see §3.3).
-6. When a tool and this file disagree, fix whichever one is wrong in the same PR. Never leave a known conflict in place.
+2. [CONTRIBUTING.md](CONTRIBUTING.md) governs **workflow**: setup, running the checks, pull requests and releases.
+3. Commits follow [.github/instructions/commits.instructions.md](.github/instructions/commits.instructions.md), which is not repeated here. Versioning follows §15.2.
+4. Domain names come from [GLOSSARY.md](GLOSSARY.md) (see §3.3).
+5. When a tool and this file disagree, fix whichever one is wrong in the same PR. Never leave a known conflict in place.
 
 ---
 
@@ -112,7 +111,7 @@ These standards apply to all code in this repository. Read them before you write
 
 ### 5.2 Shape *(HA guidance, project decisions)*
 1. **One client.** `RinnaiClient` is the only entry point and the only object an integration stores. It owns authentication, the request path and the error mapping. Model classes hold data; they do not talk to the network. [HA: Build a Python library](https://contributors.home-assistant.io/core/integrations/api-library/)
-2. **One request path.** Every HTTP call goes through a single private method that applies the auth header, the per-request timeout, the error mapping and the GraphQL `errors` check. Do not write a second path (see `.github/mistakes.md`, 2026-12-28).
+2. **One request path.** Every HTTP call goes through a single private method that applies the auth header, the per-request timeout, the error mapping and the GraphQL `errors` check. Do not write a second path. *(0.5.1 checked GraphQL `errors` in one query but not in another with the same response shape, and its requests ran without a timeout on an injected session.)*
 3. **Dependency injection.** The constructor takes an `aiohttp.ClientSession` (§8.4) and an optional `on_tokens_updated` callback. The library creates no global or module-level session, token, cache or lock: several Accounts may run in one process. *(project convention)*
 4. **Keyword-only options.** All parameters after the required ones are keyword-only (`*`). Boolean parameters MUST be keyword-only ([FBT001](https://docs.astral.sh/ruff/rules/boolean-type-hint-positional-argument/), [FBT002](https://docs.astral.sh/ruff/rules/boolean-default-value-positional-argument/)). [PEP 3102](https://peps.python.org/pep-3102/)
 
@@ -124,7 +123,7 @@ These standards apply to all code in this repository. Read them before you write
    ```
 5. **No mutable class-level defaults** ([RUF012](https://docs.astral.sh/ruff/rules/mutable-class-default/)). Use `field(default_factory=...)` in dataclasses. [dataclasses: mutable default values](https://docs.python.org/3/library/dataclasses.html#mutable-default-values)
 6. **No interpretation of data.** Do not convert units (°F↔°C), round, or fill in defaults for missing values. Expose what the API reports, plus the unit it reports in. HA's guidance: "A library represents data, it does not interpret it." [HA: Build a Python library](https://contributors.home-assistant.io/core/integrations/api-library/)
-7. **Validate before sending.** Every command checks its arguments before any I/O and raises the validation error (§7.1) on bad input. Limits that the Water Heater reports (such as its minimum and maximum temperature) take precedence over hard-coded constants. *(project convention; see mistakes.md)*
+7. **Validate before sending.** Every command checks its arguments before any I/O and raises the validation error (§7.1) on bad input. Limits that the Water Heater reports (such as its minimum and maximum temperature) take precedence over hard-coded constants. *(project convention; 0.5.1 hard-coded 100–140 °F although each Water Heater reports its own limits)*
 8. **Bounded work.** No polling interval, background loop, or retry policy that the caller can't see or stop. Anything that runs in the background (for example a LAN listener) is started explicitly and stopped by `close()`. *(project convention)*
 
 ---
@@ -224,7 +223,7 @@ The exact names are defined in `errors.py`. The four categories and their meanin
 1. Commands raise on failure and return `None`. They never return `False`, a status object, or `None`-for-failure. Queries return a model or raise. HA's `action-exceptions` rule requires the integration to raise, "instead of failing silently", and it can only do that if the library raises. [HA: action-exceptions](https://contributors.home-assistant.io/core/quality-scale/action-exceptions/)
 2. Error messages are one sentence and name what failed ("Rinnai cloud rejected the temperature change: …"). They MUST NOT contain passwords, tokens, `Authorization` headers or full request bodies: integrations log exceptions and users paste logs into public issues. *(project convention; see §10)*
 3. Do not log an exception and then raise it as well. The caller decides whether to log it. *(project convention)*
-4. Never drop a failure silently. *(project convention; 0.5.1 did all of these, see `.github/mistakes.md`)*
+4. Never drop a failure silently. *(project convention; 0.5.1 did all of these)*
    - Do not turn a failure or an unexpected response into an empty value (`{}`, `[]`, `None`, `""`). An empty result is returned only when the API itself says the result is empty.
    - "Not found" is its own error, not `None`. That covers an Account with no record after a successful login, and a Water Heater id the API does not know.
    - A response that is missing a field the library needs (such as `id` or `thing_name`), or that fails to parse into a model, raises the API error. Unknown extra fields are not errors: they stay in the raw payload.
@@ -272,12 +271,12 @@ The exact names are defined in `errors.py`. The four categories and their meanin
 1. Take the session as a required constructor argument: `RinnaiClient(session: aiohttp.ClientSession, ...)`. The library MUST NOT create, close or reconfigure a session it was given. HA's Platinum `inject-websession` rule requires the library to "accept an HTTP session from the outside", and aiohttp's own guidance is "Don't create a session per request". [HA: inject-websession](https://contributors.home-assistant.io/core/quality-scale/inject-websession/), [aiohttp: make a request](https://docs.aiohttp.org/en/stable/client_quickstart.html#make-a-request)
 2. Read the response inside the `async with session.request(...) as resp:` block, so the connection is released.
 3. Call `resp.raise_for_status()`; it raises `ClientResponseError` for status ≥ 400. Then parse with `await resp.json()`. [aiohttp: ClientResponse](https://docs.aiohttp.org/en/stable/client_reference.html#aiohttp.ClientResponse.raise_for_status)
-4. AppSync returns HTTP 200 with an `errors` array for GraphQL failures. Every GraphQL response MUST go through the one `errors` check in the request path before it is parsed. *(project convention; mistakes.md 2026-12-28)*
-5. Do not set headers aiohttp already sets (`Host`, `Content-Length`). Set `Content-Type` correctly for the body: `json=` sends `application/json`. *(mistakes.md 2026-12-28)*
+4. AppSync returns HTTP 200 with an `errors` array for GraphQL failures. Every GraphQL response MUST go through the one `errors` check in the request path before it is parsed. *(project convention; 0.5.1 checked `errors` in one query but not in another)*
+5. Do not set headers aiohttp already sets (`Host`, `Content-Length`). Set `Content-Type` correctly for the body: `json=` sends `application/json`. *(0.5.1 hand-set `Host` and labelled a JSON body `application/x-www-form-urlencoded`)*
 
 ### 8.5 Concurrency
 1. Token refresh is single-flight. Guard it with one `asyncio.Lock` per client, used as `async with self._refresh_lock:`. Inside the lock, re-check whether the token is still expired before refreshing, so tasks that waited on the lock reuse the new token. asyncio primitives are not thread-safe; the client is used from one event loop only. [asyncio: synchronization primitives](https://docs.python.org/3/library/asyncio-sync.html)
-2. Read token expiry from the JWT `exp` claim locally. Never make a network call just to learn the expiry. *(mistakes.md 2026-12-28)*
+2. Read token expiry from the JWT `exp` claim locally. Never make a network call just to learn the expiry. *(0.5.1 built a Cognito client in the executor before every request to read it)*
 3. Run concurrent sub-requests in an `asyncio.TaskGroup`, not with bare `create_task` or `gather`. On failure it cancels the remaining tasks and raises an `ExceptionGroup`, and the public method MUST translate that into one library error. [asyncio: task groups](https://docs.python.org/3/library/asyncio-task.html#task-groups)
 4. If a task genuinely has to outlive the call (a LAN listener), keep a strong reference to it ("The event loop only keeps weak references to tasks"), cancel it and await it in `close()` ([RUF006](https://docs.astral.sh/ruff/rules/asyncio-dangling-task/)). [asyncio.create_task](https://docs.python.org/3/library/asyncio-task.html#asyncio.create_task)
 5. Every coroutine MUST be awaited. A coroutine that is never awaited does nothing (`RuntimeWarning: coroutine ... was never awaited`), and mypy's `unused-awaitable` code flags it. [asyncio-dev: detect never-awaited coroutines](https://docs.python.org/3/library/asyncio-dev.html#detect-never-awaited-coroutines)
@@ -326,7 +325,7 @@ The exact names are defined in `errors.py`. The four categories and their meanin
    Users publish HA logs and diagnostics, which "must never contain sensitive information, like passwords, tokens, or coordinates". [HA: diagnostics](https://contributors.home-assistant.io/core/quality-scale/diagnostics/)
 2. Request and response bodies are logged only after they pass through a single redaction helper that has its own tests. Personal data (email, serial number, location) is redacted too.
 3. Attributes holding secrets are private (`_tokens`) and excluded from any generated `__repr__` (`field(repr=False)`). `RinnaiClient.__repr__` shows no secrets.
-4. Request nothing the library doesn't use. For example, do not select third-party token fields in GraphQL queries. *(mistakes.md 2026-12-28)*
+4. Request nothing the library doesn't use. For example, do not select third-party token fields in GraphQL queries. *(0.5.1 fetched SmartThings tokens it never used)*
 5. Hard-coded values that are not secret but look like secrets (Cognito client IDs, pool IDs) live in `const.py` with a comment saying they are public app identifiers. Use a line-level `# noqa: S105` that gives the reason; never disable `S` globally. [S105](https://docs.astral.sh/ruff/rules/hardcoded-password-string/)
 6. Use `secrets` / `os.urandom` for any random value used in authentication (for example the SRP ephemeral), never `random`. [secrets](https://docs.python.org/3/library/secrets.html)
 
@@ -542,7 +541,7 @@ Rules for using the tools:
 
 1. All metadata lives in `pyproject.toml` (no `setup.py` / `setup.cfg`). Build with hatchling: `requires = ["hatchling >= 1.27"]`, `build-backend = "hatchling.build"`. 1.27 is the first hatchling release that supports the standard `license` fields. [packaging: writing pyproject.toml](https://packaging.python.org/en/latest/guides/writing-pyproject-toml/)
 2. Set `license` to an SPDX expression (`license = "Apache-2.0"`) and use `license-files = ["LICENSE"]`. Do not use the deprecated table form. [packaging: license](https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#license-and-license-files)
-3. The version is dynamic. Set `dynamic = ["version"]` and `[tool.hatch.version] path = "aiorinnai/__init__.py"`, so `__version__` is the single source. Never edit it unless asked (see CLAUDE.md). [packaging: version](https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#version), [Hatch: versioning](https://hatch.pypa.io/latest/version/)
+3. The version is dynamic. Set `dynamic = ["version"]` and `[tool.hatch.version] path = "aiorinnai/__init__.py"`, so `__version__` is the single source. Never edit it unless asked: the release workflow publishes whenever it changes. [packaging: version](https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#version), [Hatch: versioning](https://hatch.pypa.io/latest/version/)
 4. Every release publishes **both an sdist and a wheel**. CI checks the wheel's file list for `aiorinnai/py.typed`. HA's requirement: "Be published on PyPI with a source distribution. A library with only binary packages is not accepted." [HA: Build a Python library](https://contributors.home-assistant.io/core/integrations/api-library/)
 5. Publish from GitHub Actions via PyPI Trusted Publishing, never with a stored API token: its "tokens minted expire automatically". Every release on PyPI must match a tag in the public repository. [PyPI: trusted publishers](https://docs.pypi.org/trusted-publishers/), [HA: Build a Python library](https://contributors.home-assistant.io/core/integrations/api-library/)
 6. Runtime `dependencies` use lower bounds only (`aiohttp>=3.x`, `mashumaro>=3.x`), never `==` pins or upper caps, so that Home Assistant's resolver can satisfy them. Each dependency MUST have an OSI-approved licence. [HA: Build a Python library](https://contributors.home-assistant.io/core/integrations/api-library/) *(lower-bound-only is a project convention)*
@@ -554,10 +553,9 @@ Rules for using the tools:
 ## 15. Changes, commits, releases
 
 1. Commits: [.github/instructions/commits.instructions.md](.github/instructions/commits.instructions.md) ([Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/)). A breaking public-API change uses `!` or a `BREAKING CHANGE:` footer.
-2. Versioning: SimVer `0.MAJOR.UPDATE` per CLAUDE.md and [simversion.github.io](https://simversion.github.io/). Recommend the bump in the PR; do not make it.
+2. Versioning: [SimVer](https://simversion.github.io/) `0.MAJOR.UPDATE`. Breaking changes bump the middle number; everything else bumps the last. No pre-release suffixes. Recommend the bump in the PR; do not make it.
 3. Changelog: keep `CHANGELOG.md` in [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) form, written by hand for library users. The changelog itself says "Don't let your friends dump git logs into changelogs": commit messages are written for maintainers and include CI and tooling noise. State in the file that the project follows SimVer.
    - Maintain an `Unreleased` section at the top, grouped under Added / Changed / Deprecated / Removed / Fixed / Security. Every PR that changes behaviour a library user can see adds a line; mark breaking changes **Breaking:**. Tooling, CI and test-only changes get no line.
    - The PR that bumps `__version__` renames `Unreleased` to `## [X.Y.Z] - YYYY-MM-DD`, opens a new empty `Unreleased` above it, and updates the compare links at the bottom.
    - The release workflow uses that section, via `scripts/release-notes X.Y.Z`, as the GitHub release notes. It fails before tagging if the section is missing or empty. *(project convention)*
 4. A PR that changes a public signature, error type or model field MUST update the docstrings, the README examples and the changelog in the same PR.
-5. After a correction or an avoidable tool failure, append an entry to `.github/mistakes.md` (see CLAUDE.md).

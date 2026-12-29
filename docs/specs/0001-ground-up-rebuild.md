@@ -174,7 +174,7 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 105. As the integration maintainer, I want the guide updated in the same commit as each change, so that it always matches the branch.
 106. As the library maintainer, I want a smoke script that reads credentials from environment variables and exercises sign-in, reads and a harmless command against my real **Account**, so that I can confirm the new app client, the new host and on/off before release.
 107. As the library maintainer, I want only boto3-free, pycognito-free runtime dependencies, so that installs are small and Home Assistant's dependency rules are met.
-108. As a contributor or coding agent, I want CLAUDE.md, the README and the coding standards to describe the rewritten library, so that guidance matches the code.
+108. As a contributor or coding agent, I want the agent guidance, the README and the coding standards to describe the rewritten library, so that guidance matches the code.
 109. As the library maintainer, I want IDE state, the setup.py shim, the duplicate pytest config and stray build output removed, so that the repo holds only what it needs. **Done in slice 1.**
 110. As the library maintainer, I want CI to type-check strictly, lint, test on Python 3.12–3.14 at 100 % line and branch coverage, and confirm the built wheel contains the typing marker, so that quality can't regress. **Done in slice 1**, except for the 0.5.1 files in the `LEGACY` lists, which are exempt until replaced.
 111. As the library maintainer, I want every internal module tested directly as well as through the public API, so that a failing test names the module that broke.
@@ -183,7 +183,7 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 
 ## Implementation Decisions
 
-- **Clean break, 0.6.0.** No shims for the 0.5.1 API. The version bump is recommended to the maintainer, never made by an agent (see CLAUDE.md). The Python floor rises to 3.12. The build backend becomes hatchling, configured only in pyproject.
+- **Clean break, 0.6.0.** No shims for the 0.5.1 API. The version bump is recommended to the maintainer, never made by an agent (CODING_STANDARDS.md §15.2). The Python floor rises to 3.12. The build backend becomes hatchling, configured only in pyproject.
 - **One client.** A single client class is the whole cloud surface. It is built with an optional HTTP session, optional saved tokens, an optional token-updated callback, a per-request timeout (default 10 s) and a connection-retry count (default 1), all keyword-only. The `api.device` / `api.user` handlers are gone.
 - **Methods take Water Heater snapshots.** Commands take the snapshot (or its id where only the id is needed), raise on failure and return nothing. Queries return models or raise. Method names follow the glossary: Maintenance Retrieval, Vacation Mode, Recirculation Schedule, Alert History, Firmware Update, Dealer Monitoring.
 - **Modules.** These are deep modules, each with a small interface:
@@ -244,7 +244,7 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 - **No hidden state.** The library caches nothing between calls. Cloud lag after commands is documented for the integration to handle.
 - **Local client** is built from a host. It uses the TCP console protocol on port 9798, moved from the integration and cleaned up. It parses responses into the shared models and raises the shared errors. It needs no auth.
 - **Dependencies at runtime:** aiohttp and mashumaro only.
-- **Docs that change with the code:** the migration guide for the integration maintainer, updated in every slice; the README; CLAUDE.md, updated in the same commit as the rewrite; and the APK findings, committed as reference.
+- **Docs that change with the code:** the migration guide for the integration maintainer, updated in every slice; the README; the agent guidance, updated in the same commit as the rewrite; and the APK findings, committed as reference.
 - **Delivery:** vertical slices on `rebuild`, test-first, one Conventional Commit each, in this order:
   1. repo cleanup and tooling. This slice:
      - removes IDE state, the setup.py shim, `pytest.ini` and stray build output;
@@ -264,7 +264,7 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
   9. Water Heater, Account and Dealer management
   10. account flows
   11. local client
-  12. docs, smoke script and CLAUDE.md
+  12. docs, smoke script and agent guidance
 
 ## Testing Decisions
 
@@ -309,6 +309,6 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 
 ## Further Notes
 
-- The old app client, the `prod.iotapi-rinnai.us` host and on/off are unverified until the maintainer runs the smoke script against a real **Account**. A failure there becomes a new mistakes.md entry and a spec update, not a silent fallback.
+- The old app client, the `prod.iotapi-rinnai.us` host and on/off are unverified until the maintainer runs the smoke script against a real **Account**. A failure there becomes a spec update, not a silent fallback.
 - The board error code table comes from the app's Pro screens. It is included only so that codes are always explained.
 - If a new APK version changes an endpoint or payload, re-decompile it, record the new version beside the facts, and update this spec.
