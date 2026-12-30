@@ -132,10 +132,10 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 
 ### Firmware Update
 
-78. As an integration developer, I want to know a **Module**'s installed firmware version and whether a **Firmware Update** is available, so that I can drive Home Assistant's update entity.
-79. As an integration developer, I want to ask the cloud for the latest firmware, as the app does, so that "available" is current.
-80. As an integration developer, I want to start a **Firmware Update** through a deliberately named method, so that it can't be triggered by accident.
-81. As an integration developer, I want starting a **Firmware Update** on a **Module** that isn't an RWM200, or that has none available, to raise a validation error, so that the library won't try an install the app wouldn't offer.
+78. As an integration developer, I want to know a **Module**'s installed firmware version and whether a **Firmware Update** is available, so that I can drive Home Assistant's update entity. ✅ slice 8 (`module.module_firmware_version`, and `module.firmware_update_available` as the app decides it)
+79. As an integration developer, I want to ask the cloud for the latest firmware, as the app does, so that "available" is current. ✅ slice 8 (the app has no other check: "available" comes from the Module read, which every Water Heater read sends again)
+80. As an integration developer, I want to start a **Firmware Update** through a deliberately named method, so that it can't be triggered by accident. **Deferred** (slice 8): app 5.1.1 hides the only button that starts one, so the library has no such method; see slice 8.
+81. As an integration developer, I want starting a **Firmware Update** on a **Module** that isn't an RWM200, or that has none available, to raise a validation error, so that the library won't try an install the app wouldn't offer. **Deferred** with story 80.
 
 ### Water Heater, Account and Dealer management
 
@@ -205,7 +205,7 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
   - GraphQL goes to the AppSync URL with only the API key header.
   - Shadow commands use PATCH on the `prod.iotapi-rinnai.us/old` thing-shadow path, with a JSON body and the ID token as Bearer.
   - Connection and firmware status come from the shadow-by-serial GET.
-  - Firmware Update uses the app's latest-firmware POST and its firmware-trigger POST with the app's firmware API key.
+  - Firmware Update is status only: the shadow-by-serial GET's `ota_upgrade`, read as the app reads it. Neither firmware POST is sent (slice 8).
   - The user agent is `aiorinnai/<version>`.
 - **Command payloads** are the app's, one to one:
   - **Temperature:** priority status plus the domestic temperature in °F.
@@ -348,6 +348,11 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
      Stories: 78–81.
 
      Read: apk-5.1.1.md §2.4, §2.2 (the latest-OTA read) and §1.4.
+
+     *Landed.*
+     - The decompiled app corrected apk-5.1.1.md §2.2 and §2.4. No user of app 5.1.1 can start a cloud Firmware Update: `btnUpdateDeviceFirmware`, the only way to `ServiceHelper.updateOtaFirmware`, is `gone` in its layout and set GONE in every branch of `OverviewFragment`. The `ota-update/latest` POST that this slice's reading list called the latest-OTA read installs firmware rather than checking for it, and only onboarding sends it. The app learns of an update from the Module read alone.
+     - **Decision (maintainer, 2026-12-29): status only.** `ModuleStatus.firmware_update_available` is True when an RWM200 reports `ota_upgrade`, as `OverviewFragment.checkFirmwareUpdateStatus` sets `doUpgrade`; it ignores `connected`, as the app does, and is False after a refused read. It stays True while an update installs, as the app polls until `ota_upgrade` clears. With `module.module_firmware_version` this covers story 78; story 79 needs nothing new, since every Water Heater read sends the Module read again. Stories 80 and 81 are deferred, with no method that installs firmware: the app no longer offers one, and sending a firmware install the vendor has hidden could not be undone on a user's Module. Recheck the button on the next app version.
+     - Not offered: the latest version's number, which neither request returns.
   9. Water Heater, Account and Dealer management
 
      Stories: 82–85.
@@ -374,7 +379,7 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 - **What a good test is:** it drives the library only through what consumers import and checks only what they can see: return values, the exception type raised, the exact HTTP requests sent (method, URL, headers that matter, JSON body), and what the token callback received. A test never reaches into private attributes or patches internal functions, so refactors don't break tests.
 - **Full tests at three levels.** Every slice adds tests at each level it touches (CODING_STANDARDS.md §12.11).
 - **Seams:**
-  1. **The public client APIs, with only the network faked.** HTTP is faked with aioresponses for Cognito, AppSync, the shadow API and the firmware API. The local client is tested against an in-process fake TCP server on localhost. This one seam covers nearly every story.
+  1. **The public client APIs, with only the network faked.** HTTP is faked with aioresponses for Cognito, AppSync and the shadow API. The local client is tested against an in-process fake TCP server on localhost. This one seam covers nearly every story.
   2. **Each internal module, tested directly.** The modules are:
      - the SRP maths, against fixed known-answer vectors;
      - the secret hash and JWT expiry parsing;
@@ -386,7 +391,7 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
      - the local protocol parser.
 
      SRP depends on a random ephemeral value, so the client accepts an optional random source for it, used only by tests. Sign-in at seam 1 is then repeatable too.
-  3. **Live, against the real cloud.** Tests marked `live` run only when `RINNAI_EMAIL` and `RINNAI_PASSWORD` are set, and never in CI. They cover sign-in on the current client, refresh, every read, Alert History, firmware status, and the commands with the cloud response checked after each. Each command is reverted afterwards: temperature back to its old value, Recirculation stopped, Vacation Mode back to its old state, and a test Recirculation Schedule created then deleted. On/off and Firmware Update are not run live unless you opt in with an extra variable each. Responses captured here replace the hand-made fixtures, scrubbed. Together with the smoke script, this is where the three unverified facts get proven.
+  3. **Live, against the real cloud.** Tests marked `live` run only when `RINNAI_EMAIL` and `RINNAI_PASSWORD` are set, and never in CI. They cover sign-in on the current client, refresh, every read, Alert History, firmware status, and the commands with the cloud response checked after each. Each command is reverted afterwards: temperature back to its old value, Recirculation stopped, Vacation Mode back to its old state, and a test Recirculation Schedule created then deleted. On/off is not run live unless you opt in with an extra variable; Firmware Update has no method to run (slice 8). Responses captured here replace the hand-made fixtures, scrubbed. Together with the smoke script, this is where the three unverified facts get proven.
 - **What gets tested:** every public method gets:
   - a success test asserting the exact request the app would send;
   - one test per error category it can raise, asserting the exact exception class;

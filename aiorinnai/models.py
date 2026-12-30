@@ -248,6 +248,18 @@ class ModuleStatus(_Model):
             return ModuleModel.RWM200
         return ModuleModel.CONTROL_R
 
+    @property
+    def firmware_update_available(self) -> bool:
+        """Whether the cloud offers this Module a Firmware Update, as the app reads it.
+
+        True when an RWM200 reports ``ota_upgrade``; never for another
+        Module (``OverviewFragment.checkFirmwareUpdateStatus``). It stays True
+        while the update installs, as the app polls until it clears. The
+        library cannot start one: app 5.1.1 hides the button that would
+        (apk-5.1.1.md §2.4).
+        """
+        return self.model is ModuleModel.RWM200 and self.ota_upgrade is True
+
 
 def _alert_code(sent: str | None) -> str | None:
     """Trim a reported code as the app trims it to look it up; None if blank."""

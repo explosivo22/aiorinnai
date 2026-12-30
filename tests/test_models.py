@@ -293,6 +293,33 @@ def test_the_module_model_is_classified_as_the_app_does(
     assert parse(ModuleStatus, status, "a status").model is model
 
 
+@pytest.mark.parametrize(
+    ("status", "available"),
+    [
+        ({"connected": True, "module_model": "RWM200", "ota_upgrade": True}, True),
+        ({"connected": True, "module_model": "RWM200", "ota_upgrade": False}, False),
+        ({"connected": True, "module_model": "RWM200"}, False),
+        ({"connected": True, "module_model": "RWM200", "ota_upgrade": None}, False),
+        ({"connected": True, "module_model": "RWM101", "ota_upgrade": True}, False),
+        ({"connected": True, "ota_upgrade": True}, False),
+        # The app reads ota_upgrade whether or not the Module is connected.
+        ({"connected": False, "module_model": "RWM200", "ota_upgrade": True}, True),
+    ],
+)
+def test_a_firmware_update_is_available_as_the_app_decides_it(
+    status: JSONObject, *, available: bool
+) -> None:
+    # As OverviewFragment.checkFirmwareUpdateStatus sets doUpgrade: ota_upgrade
+    # (false when absent) on an RWM200, and false on any other Module.
+    module = parse(ModuleStatus, status, "a status")
+
+    assert module.firmware_update_available is available
+
+
+def test_a_refused_module_read_offers_no_firmware_update() -> None:
+    assert ModuleStatus(connected=False).firmware_update_available is False
+
+
 def account(**changes: object) -> Account:
     item = fixture("GetUserByEmail")["data"]["getUserByEmail"]["items"][0]
     return parse(Account, {**item, **changes}, "an Account")

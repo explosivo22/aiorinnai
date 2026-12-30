@@ -9,7 +9,7 @@
 
 ## API changes
 
-**Breaking now:** the 0.5.1 `API`, `api.user`, `api.device`, `Device`, `APIResponse` and the 0.5.1 errors are gone. `RinnaiClient` signs in, reads state and sends the commands; [Commands](#commands) maps each `api.device` call. Firmware Update and the account flows arrive in later slices.
+**Breaking now:** the 0.5.1 `API`, `api.user`, `api.device`, `Device`, `APIResponse` and the 0.5.1 errors are gone. `RinnaiClient` signs in, reads state and sends the commands; [Commands](#commands) maps each `api.device` call. The account flows arrive in a later slice; Firmware Update is status only (see [Firmware Update](#firmware-update)).
 
 ### Client
 
@@ -179,6 +179,19 @@ New in 0.6.0; 0.5.1 had none beyond the raw `error_code`. Codes and descriptions
 - **Unverified:** that a blank current code means none (the app never reads the current codes; the fixtures send `""`). The live tests should confirm it.
 - **Polling.** Alert History is not part of `get_water_heaters`; read it less often than the state, such as when `info.alerts` changes.
 - Errors map as for reads; an empty `water_heater_id` raises `RinnaiValidationError` before anything is sent. An unknown id gives an empty history, not `RinnaiNotFoundError`: the cloud is expected to answer it as it answers a heater with no Alerts (unverified).
+
+### Firmware Update
+
+New in 0.6.0, and read-only. The library reports a Module's Firmware Update but cannot start one: app 5.1.1 hides the only button that would, so no user of the app can install one (docs/reference/apk-5.1.1.md §2.4).
+
+| Task | 0.6.0 |
+|---|---|
+| installed version | `water_heater.module.module_firmware_version` |
+| update available | `water_heater.module.firmware_update_available`: `True` when an RWM200 reports `ota_upgrade`, as the app reads it; always `False` on another Module, and while the Module read is refused. It stays `True` while an update installs. |
+| "latest" from the cloud | every `get_water_heater` and `get_water_heaters` sends the app's Module read again, so the flag is as current as the last poll; there is no other check |
+
+- **Update entity.** An update entity can show the installed version and whether an update is offered. It must not offer to install: the library has no method for that. It cannot show the latest version's number either, as the cloud never sends one.
+- The flag is the cloud's raw `ota_upgrade`, also kept in `module.raw`.
 
 ### Errors
 

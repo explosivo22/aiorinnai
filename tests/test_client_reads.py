@@ -193,6 +193,23 @@ async def test_get_water_heater_reads_the_heater_and_its_module_as_the_app_does(
     assert heater.module.model is aiorinnai.ModuleModel.RWM200
 
 
+async def test_each_read_reports_the_module_firmware_and_its_firmware_update(
+    mock: aioresponses, session: aiohttp.ClientSession
+) -> None:
+    # Stories 78-79: the app learns of a Firmware Update from the Module read
+    # alone (OverviewFragment.checkFirmwareUpdateStatus), so each read is fresh.
+    heater_responses(mock)
+    heater_responses(mock, status={**fixture("shadow_serial"), "ota_upgrade": True})
+    reader = client(session)
+
+    before = await reader.get_water_heater(HEATER_ID)
+    after = await reader.get_water_heater(HEATER_ID)
+
+    assert before.module.module_firmware_version == "2.10"
+    assert before.module.firmware_update_available is False
+    assert after.module.firmware_update_available is True
+
+
 async def test_an_unknown_water_heater_raises_not_found(
     mock: aioresponses, session: aiohttp.ClientSession
 ) -> None:
