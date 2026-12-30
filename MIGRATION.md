@@ -182,15 +182,15 @@ New in 0.6.0; 0.5.1 had none beyond the raw `error_code`. Codes and descriptions
 
 ### Firmware Update
 
-New in 0.6.0, and read-only. The library reports a Module's Firmware Update but cannot start one: app 5.1.1 hides the only button that would, so no user of the app can install one (docs/reference/apk-5.1.1.md §2.4).
+New in 0.6.0, and read-only. The library reports a Module's Firmware Update but cannot start one: app 5.1.1 hides the only button that starts a cloud Firmware Update, so no user can start one from the app's Water Heater screen (docs/reference/apk-5.1.1.md §2.4).
 
 | Task | 0.6.0 |
 |---|---|
 | installed version | `water_heater.module.module_firmware_version` |
 | update available | `water_heater.module.firmware_update_available`: `True` when an RWM200 reports `ota_upgrade`, as the app reads it; always `False` on another Module, and while the Module read is refused. It stays `True` while an update installs. |
-| "latest" from the cloud | every `get_water_heater` and `get_water_heaters` sends the app's Module read again, so the flag is as current as the last poll; there is no other check |
+| "latest" from the cloud | every `get_water_heater` and `get_water_heaters` sends the app's Module read again, so the flag is as current as the last poll; for an onboarded Module the app has no other check |
 
-- **Update entity.** An update entity can show the installed version and whether an update is offered. It must not offer to install: the library has no method for that. It cannot show the latest version's number either, as the cloud never sends one.
+- **Update entity.** An update entity can show the installed version and whether an update is offered. It must not offer to install: the library has no method for that. It cannot show the latest version's number either, as nothing the library reads carries it (only the app's onboarding reads it, from S3).
 - The flag is the cloud's raw `ota_upgrade`, also kept in `module.raw`.
 
 ### Errors

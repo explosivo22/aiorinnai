@@ -133,7 +133,7 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 ### Firmware Update
 
 78. As an integration developer, I want to know a **Module**'s installed firmware version and whether a **Firmware Update** is available, so that I can drive Home Assistant's update entity. ✅ slice 8 (`module.module_firmware_version`, and `module.firmware_update_available` as the app decides it)
-79. As an integration developer, I want to ask the cloud for the latest firmware, as the app does, so that "available" is current. ✅ slice 8 (the app has no other check: "available" comes from the Module read, which every Water Heater read sends again)
+79. As an integration developer, I want to ask the cloud for the latest firmware, as the app does, so that "available" is current. ✅ slice 8 (for an onboarded Module the app has no other check: "available" comes from the Module read, which every Water Heater read sends again)
 80. As an integration developer, I want to start a **Firmware Update** through a deliberately named method, so that it can't be triggered by accident. **Deferred** (slice 8): app 5.1.1 hides the only button that starts one, so the library has no such method; see slice 8.
 81. As an integration developer, I want starting a **Firmware Update** on a **Module** that isn't an RWM200, or that has none available, to raise a validation error, so that the library won't try an install the app wouldn't offer. **Deferred** with story 80.
 
@@ -347,11 +347,11 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 
      Stories: 78–81.
 
-     Read: apk-5.1.1.md §2.4, §2.2 (the latest-OTA read) and §1.4.
+     Read: apk-5.1.1.md §2.4, §2.2 (the `ota-update/latest` POST, which installs rather than reads; see below) and §1.4.
 
      *Landed.*
-     - The decompiled app corrected apk-5.1.1.md §2.2 and §2.4. No user of app 5.1.1 can start a cloud Firmware Update: `btnUpdateDeviceFirmware`, the only way to `ServiceHelper.updateOtaFirmware`, is `gone` in its layout and set GONE in every branch of `OverviewFragment`. The `ota-update/latest` POST that this slice's reading list called the latest-OTA read installs firmware rather than checking for it, and only onboarding sends it. The app learns of an update from the Module read alone.
-     - **Decision (maintainer, 2026-12-29): status only.** `ModuleStatus.firmware_update_available` is True when an RWM200 reports `ota_upgrade`, as `OverviewFragment.checkFirmwareUpdateStatus` sets `doUpgrade`; it ignores `connected`, as the app does, and is False after a refused read. It stays True while an update installs, as the app polls until `ota_upgrade` clears. With `module.module_firmware_version` this covers story 78; story 79 needs nothing new, since every Water Heater read sends the Module read again. Stories 80 and 81 are deferred, with no method that installs firmware: the app no longer offers one, and sending a firmware install the vendor has hidden could not be undone on a user's Module. Recheck the button on the next app version.
+     - The decompiled app corrected apk-5.1.1.md §2.2 and §2.4. No user of app 5.1.1 can start the cloud Firmware Update (`POST /v1/device/{id}/firmware`) from a Water Heater's screen: `btnUpdateDeviceFirmware`, the only way to `ServiceHelper.updateOtaFirmware`, is `gone` in its layout and set GONE in every branch of `OverviewFragment`. The `ota-update/latest` POST that this slice's reading list called the latest-OTA read installs firmware rather than checking for it, and only onboarding sends it, when it has no serial for the Module; with one, onboarding uploads firmware over the Module's access point instead. For an onboarded Module, the app learns of an update from the Module read alone; only onboarding reads the newest version, from S3 with credentials the library does not use.
+     - **Decision (maintainer, 2026-12-29): status only.** `ModuleStatus.firmware_update_available` is True when an RWM200 reports `ota_upgrade`, as `OverviewFragment.checkFirmwareUpdateStatus` sets `doUpgrade`; it ignores `connected`, as the app does, and is False after a refused read. It stays True while an update installs, as the app polls until `ota_upgrade` clears. With `module.module_firmware_version` this covers story 78; story 79 needs nothing new, since every Water Heater read sends the Module read again. Stories 80 and 81 are deferred, with no method that installs firmware, because app 5.1.1 hides the button that starts one. Recheck the button on the next app version.
      - Not offered: the latest version's number, which neither request returns.
   9. Water Heater, Account and Dealer management
 

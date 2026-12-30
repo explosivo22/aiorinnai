@@ -14,6 +14,12 @@ Read this before making any change. Append new entries at the top (newest first)
 
 ## Entries
 
+### 2026-12-29 — Put my own reason under the maintainer's decision
+- **What went wrong:** Slice 8's spec note "Decision (maintainer): status only" gave two reasons, but the maintainer had chosen only the first (app 5.1.1 hides the button). The second, that a hidden install "could not be undone", and the claim that the app "no longer" offers one were mine; the spec review caught them.
+- **Root cause:** Wrote the decision from the case I had argued in the question, not from what the maintainer chose.
+- **Rule next time:** Record a maintainer decision with only the option and grounds they picked; label any reasoning of your own as yours, and claim nothing about other app versions you have not decompiled.
+- **Files:** `docs/specs/0001-ground-up-rebuild.md`
+
 ### 2026-12-29 — A concurrency test that could not fail
 - **What went wrong:** The single-refresh test started five `id_token()` calls on expiring tokens and asserted one refresh. It still passed with the recheck inside the lock removed: aioresponses answers without yielding, so the first task finished before the others reached the lock.
 - **Root cause:** Wrote the test after the code and never saw it fail.
