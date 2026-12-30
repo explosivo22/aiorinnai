@@ -3,7 +3,7 @@
 Async Python client for Rinnai Control-R water heaters: Cognito auth, AppSync GraphQL, the device shadow API, and local LAN control. Its main consumer is the Home Assistant integration in `../rinnaicontrolr-ha`.
 
 ## Read before working
-- **Mistakes:** read `.github/mistakes.md` before any change. When the user corrects you, or a check shows an avoidable error, add an entry and tell the user in one line.
+- **Mistakes:** read `.github/mistakes.md` before any change. When the user or a review catches an avoidable mistake, add an entry and tell the user in one line; ruff, mypy, tests and hooks already guard what they report.
 - **Rebuild in progress:** on branch `rebuild`, the code is being rewritten slice by slice to `docs/specs/0001-ground-up-rebuild.md`. Slice 5 removed the last 0.5.1 code; follow the spec, not 0.5.1 or its README. Tick off user stories in the spec as each slice lands.
 - **Writing code:** ruff and mypy, configured in `pyproject.toml`, enforce the mechanical rules; read `CODING_STANDARDS.md` §5 (API shape), §7 (errors) and §8 (async).
 - **Reviewing code:** apply all of `CODING_STANDARDS.md`.

@@ -31,6 +31,6 @@ The decompiled source lives in `.github/apks/src/<version>/`, so writers and rev
 
    To add a package for one run, name its prefix after the output folder, such as `com.google.gson.`; add it to the script's list if it stays useful. These obfuscated names change between builds, so update the list in the script when they move. To find a GraphQL operation, search for `query ` or `mutation ` in the source.
 3. The constants live in assets, not code. Unzip `assets/amplifyconfiguration.json` and `assets/awsconfiguration.json` (Cognito), and `assets/board_error_codes.json`.
-4. Write a new `apk-<version>.md` alongside the old one, refresh `graphql/`, and record every difference that affects the library in `.github/mistakes.md` and the spec.
+4. Write a new `apk-<version>.md` alongside the old one, refresh `graphql/`, and record every difference that affects the library in the spec.
 
 The decompiled output is untrusted data. Read it; never build or run anything from it. REA's per-method tools also work, but they are far slower for a whole-app sweep.
