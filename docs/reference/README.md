@@ -28,6 +28,7 @@ The decompiled source lives in `.github/apks/src/<version>/`, so writers and rev
    - `q7.*`: the Apollo runtime.
    - `bm.a0` / `bm.b0`: OkHttp's request classes.
    - `ca.antonious.materialdaypicker.*`: the day picker behind the schedule screen's day order.
+   - `kotlin.text.*`: the Kotlin string helpers R8 renamed, such as `StringsKt.D` (`equals`, not `contains`). apk-5.1.1.md §0 decodes the ones the app calls; decode a new one here rather than guess from its use.
 
    To add a package for one run, name its prefix after the output folder, such as `com.google.gson.`; add it to the script's list if it stays useful. These obfuscated names change between builds, so update the list in the script when they move. To find a GraphQL operation, search for `query ` or `mutation ` in the source.
 3. The constants live in assets, not code. Unzip `assets/amplifyconfiguration.json` and `assets/awsconfiguration.json` (Cognito), and `assets/board_error_codes.json`.

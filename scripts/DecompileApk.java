@@ -37,7 +37,8 @@ public class DecompileApk {
         "com.amazonaws.mobileconnectors.cognitoidentityprovider.util.Hkdf",
         "com.amazonaws.mobileconnectors.cognitoidentityprovider.util.CognitoSecretHash",
         "ca.antonious.materialdaypicker.",
-        "n9.", "p9.", "q7.", "bm.a0", "bm.b0");
+        "n9.", "p9.", "q7.", "bm.a0", "bm.b0",
+        "kotlin.text.");
 
     public static void main(String[] argv) throws Exception {
         if (argv.length < 2) {

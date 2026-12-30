@@ -280,7 +280,10 @@ def test_a_module_is_online_when_connected_with_a_thing_name(
     [
         ("RWM200", ModuleModel.RWM200),
         ("rwm200", ModuleModel.RWM200),
-        ("Rinnai RWM200 v2", ModuleModel.RWM200),
+        # StringsKt.D(module_model, "RWM200", true) is equalsIgnoreCase: no
+        # partial match and no trimming (apk-5.1.1.md §0).
+        ("Rinnai RWM200 v2", ModuleModel.CONTROL_R),
+        (" RWM200", ModuleModel.CONTROL_R),
         ("RWM101", ModuleModel.CONTROL_R),
         (None, ModuleModel.CONTROL_R),
     ],
@@ -483,7 +486,8 @@ def test_temperature_options_default_to_98_to_140_without_limits() -> None:
     ("module_model", "durations"),
     [
         ("RWM200", (5, 15, 30, 45, 60)),
-        ("rwm200-b", (5, 15, 30, 45, 60)),
+        ("rwm200", (5, 15, 30, 45, 60)),
+        ("rwm200-b", (5, 15, 30, 60, 120, 240, 360)),
         ("CONTROL-R", (5, 15, 30, 60, 120, 240, 360)),
         (None, (5, 15, 30, 60, 120, 240, 360)),
     ],

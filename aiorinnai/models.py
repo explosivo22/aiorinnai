@@ -205,8 +205,8 @@ class Account(_Model):
 class ModuleModel(StrEnum):
     """The kind of Module, which decides the Recirculation durations offered.
 
-    The app tells them apart by ``module_model``: one that contains
-    ``RWM200``, in any case, is an RWM200; any other is shown as Control-R.
+    The app tells them apart by ``module_model``: one that equals
+    ``RWM200``, ignoring case, is an RWM200; any other is shown as Control-R.
     """
 
     RWM200 = "RWM200"
@@ -244,7 +244,8 @@ class ModuleStatus(_Model):
     @property
     def model(self) -> ModuleModel:
         """The kind of Module, classified as the app classifies it."""
-        if self.module_model is not None and "RWM200" in self.module_model.upper():
+        # StringsKt.D(module_model, "RWM200", true): equalsIgnoreCase, untrimmed.
+        if self.module_model is not None and self.module_model.upper() == "RWM200":
             return ModuleModel.RWM200
         return ModuleModel.CONTROL_R
 

@@ -22,6 +22,15 @@ The app covers several product lines:
 
 Product flags live in `com.rinnai.central.configuration.Environment` (`isREHPEnabled`, `isRCBEnabled`, `isRJHPEnabled`, `isPro2Enabled`).
 
+**[C] Kotlin string helpers.** R8 renames the Kotlin standard library's `kotlin.text.StringsKt` methods, so the app code calls them by one or two letters. These are decoded from `sources/kotlin/text/` (the decompile includes `kotlin.text.`); the names hold for this build only.
+
+| Call | Kotlin | Note |
+|---|---|---|
+| `StringsKt.D(a, b, ignoreCase)` | `a.equals(b, ignoreCase)` | Whole-string equality, untrimmed; **not** `contains`. |
+| `StringsKt.j1(s)` | `s.trim()` | Whitespace at both ends. |
+| `StringsKt.m0(s)` | `s.isBlank()` | |
+| `StringsKt.t(s)` | `s.toIntOrNull()` | Radix 10. |
+
 ---
 
 ## 1. Authentication
@@ -128,7 +137,7 @@ Amplify Android 1.x signs in through `AWSMobileClient`, which runs the AWS Andro
 - **[C]** The response of `GET /shadow/serial/{serial}` is a JSON object. `DashboardFragment` and `ShadowResponseParser.parseConnected` read these keys:
   - `connected` (bool)
   - `thingName` (string)
-  - `module_model` (string; `"RWM200"`, case-insensitive, marks the newer module, otherwise the model is shown as `"Control-R"`)
+  - `module_model` (string; equal to `"RWM200"` ignoring case, untrimmed (`StringsKt.D`, §0), marks the newer module; any other value, a longer one such as `"RWM200-B"` included, is shown as `"Control-R"`)
   - `module_firmware_version` (string)
   - `ota_upgrade` (bool, a firmware upgrade is available or in progress)
 
@@ -148,7 +157,7 @@ Amplify Android 1.x signs in through `AWSMobileClient`, which runs the AWS Andro
 `POST https://prod.iotapi-rinnai.us/v1/device/{device_id}/firmware`
 - Headers: `x-api-key: aQH0…Ru4`, `Authorization: Bearer <ID token>`.
 - Body: `{}` (empty JSON).
-- Response: HTTP 200 with JSON `{"message": "..."}`. If the message contains "Module already has latest firmware", nothing happens. Otherwise the app starts polling `GET /shadow/serial/{serial}` until `ota_upgrade` becomes false, then shows "Firmware has been updated successfully." (`OverviewFragment.updateDeviceFirmware`, `MainActivity.checkFirmwareUpdateStatus`, `FirmwareUpdateManager`).
+- Response: HTTP 200 with JSON `{"message": "..."}`. If the message equals "Module already has latest firmware" (`StringsKt.D`, case-sensitive, §0), nothing happens. Otherwise the app starts polling `GET /shadow/serial/{serial}` until `ota_upgrade` becomes false, then shows "Firmware has been updated successfully." (`OverviewFragment.updateDeviceFirmware`, `MainActivity.checkFirmwareUpdateStatus`, `FirmwareUpdateManager`).
 - The body is `JSONObject().toString()`, `{}`, built with `RequestBody.create(String, mediaType=null)`, so OkHttp sends **no Content-Type header**, as for the shadow PATCH (§2.2).
 - **[C] No user can reach it in 5.1.1** (re-checked in the decompiled APK 2026-12-29). The only caller is `OverviewFragment.updateDeviceFirmware`, run from `btnUpdateDeviceFirmware`'s confirm dialog. That button is `android:visibility="gone"` in `res/layout/fragment_overview.xml`, and every branch that sets it (`setOtaUpdateVisibility`, `hideUpgradeButton`, the refresh after `updateTempWheelRange`, the REHP check) sets `setVisibility(8)`, GONE, even when `isCurrentDeviceIsRWM200() && doUpgrade`. The code still shows what the button would require: an RWM200, `doUpgrade`, and `isWifiModuleOn` ("Please Check Your Wi-Fi Connection" otherwise).
 - **[C] How the app decides "available"** (`OverviewFragment.checkFirmwareUpdateStatus`, and `DashboardFragment` caching it as `Common.deviceOtaUpgrade`): from the shadow-by-serial read (§2.2) alone. A non-200 leaves `doUpgrade` unchanged (false on a fresh screen); a response without `module_model` sets it false; otherwise `doUpgrade = ota_upgrade` (false when absent) on an RWM200 and false on any other Module. `connected` is read into `isWifiModuleOn` separately and does not affect it. For an onboarded Module there is no other read. Only onboarding learns the newest version: `ServiceHelper.getFirmwareVersionS3` (from `SetUpDeviceWifiInfoFragment` and `UpdateFirmwareFragment`) downloads it from the S3 bucket below with Amplify's storage credentials and sets `Common.firmVersion`, which `SetUpDeviceWifiSixFragment.moveToNext` compares with the Module's version and `UpdateFirmwareFragment` shows as "Firmware version N available".
