@@ -123,12 +123,12 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 
 ### Alerts
 
-72. As an integration developer, I want a **Water Heater**'s **Alert History**, newest first, so that I can show recent faults.
-73. As an integration developer, I want each **Alert** to say whether it is an error or a warning, with its code and time, so that I can raise the right notification.
-74. As an integration developer, I want the app's description for every Control-R **Alert** code, so that users see "Ignition failure" rather than "11".
-75. As an integration developer, I want the descriptions for the board error codes too, so that codes the cloud reports are always explained.
-76. As an integration developer, I want an unknown **Alert** code to come back as unknown with its code kept, so that new codes never crash anything.
-77. As an integration developer, I want the **Water Heater**'s current error and warning codes as **Alerts**, so that a problem sensor shows the active fault.
+72. As an integration developer, I want a **Water Heater**'s **Alert History**, newest first, so that I can show recent faults. ✅ slice 7 (`get_alert_history`: the app's `ErrorByDate`, `sortDirection: DESC`, every page followed)
+73. As an integration developer, I want each **Alert** to say whether it is an error or a warning, with its code and time, so that I can raise the right notification. ✅ slice 7 (`AlertHistoryEntry.alert` is an `Alert` with its `AlertKind` and code; the entry has `created_at` and `updated_at`)
+74. As an integration developer, I want the app's description for every Control-R **Alert** code, so that users see "Ignition failure" rather than "11". ✅ slice 7 (`Alert.description`, from `Common.allAlertDescription`)
+75. As an integration developer, I want the descriptions for the board error codes too, so that codes the cloud reports are always explained. ✅ slice 7 (from `board_error_codes.json`, for codes the Control-R table lacks)
+76. As an integration developer, I want an unknown **Alert** code to come back as unknown with its code kept, so that new codes never crash anything. ✅ slice 7 (`description` is None; `code` is kept)
+77. As an integration developer, I want the **Water Heater**'s current error and warning codes as **Alerts**, so that a problem sensor shows the active fault. ✅ slice 7 (`WaterHeaterInfo.alerts`)
 
 ### Firmware Update
 
@@ -336,6 +336,13 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
      Stories: 72–77.
 
      Read: apk-5.1.1.md §6.1, §6.2, §5.4, and `ErrorByDate` and `ListErrorCodess` in §3.
+
+     *Landed.*
+     - `alerts.py` is the Alert catalogue: `Alert` (`kind`, `code`, `description`), `AlertKind`, and the two tables, generated from the decompiled `Common.allAlertDescription` and `board_error_codes.json` and checked against apk-5.1.1.md §6.1 and §6.2. A code is matched as the app matches it: trimmed, otherwise exact, so `"02"` is not `"2"`. The Control-R table comes first, as the app's Alert History reads it; the board table explains the codes only the Pro screens know. Where both hold a code (`10`), the Control-R text wins.
+     - `get_alert_history(water_heater_id)` sends `ErrorByDate` with `{serial_id, sortDirection: "DESC"}`, as `AlertDetailFragment` does, and returns `AlertHistoryEntry`s in the cloud's order. It takes the id, as only the id is needed. The app reads one page; the library follows every page (story 29), so no entry goes missing, at the cost of more requests than the app on a long history.
+     - `AlertHistoryEntry` requires `id`, `serial_id` and `updatedAt`, the fields the app's Apollo item declares non-null. `alert` is read as `ErrorHistoryAdapter` reads it: the error code first, else the warning code. One difference: the app takes any non-null error code, so a blank one hides a warning and shows "Error code" with no text; the library counts a blank code as none. An entry with no code is kept with `alert` None, as the app lists it ("N/A"). The readings at the time of the Alert (`m01`, `m02`, `m04`, `m08`, `operation_hours`) stay in `raw`.
+     - `WaterHeaterInfo.alerts` is the current error, then the current warning, from `info.error_code` and `info.warning_code`. No screen of the app reads those two fields (re-checked in the decompiled APK: their getters are never called), so blank meaning none is the library's reading. **Open for the live tests:** what the cloud sends for no fault, and whether history codes come blank or null.
+     - `ListErrorCodess` is not used: the app reads it only for the dealer dashboard's alerts (`AlertsListFragment`, `MonitorByDealer`), which is out of scope. The Control-R screens use the static table.
   8. Firmware Update
 
      Stories: 78–81.

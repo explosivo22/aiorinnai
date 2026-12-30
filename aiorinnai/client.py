@@ -25,12 +25,14 @@ from aiorinnai.graphql import (
     CREATE_DEVICE_SCHEDULE,
     DELETE_DEVICE_SCHEDULE,
     DEVICE_BY_USER,
+    ERROR_BY_DATE,
     GET_DEVICE,
     GET_USER_BY_EMAIL,
     UPDATE_DEVICE_SCHEDULE,
 )
 from aiorinnai.models import (
     Account,
+    AlertHistoryEntry,
     ModuleStatus,
     RecirculationSchedule,
     WaterHeater,
@@ -277,6 +279,35 @@ class RinnaiClient:
             )
         status = await self._module_status(water_heater_id)
         return parse(WaterHeater, {**record, "module": status}, "a Water Heater")
+
+    async def get_alert_history(self, water_heater_id: str) -> list[AlertHistoryEntry]:
+        """Fetch a Water Heater's Alert History, newest first, as the app does.
+
+        Sends the app's ``ErrorByDate`` with the Water Heater's id, sorted
+        newest first (``AlertDetailFragment``), and follows every page, so no
+        entry goes missing. Each entry's `AlertHistoryEntry.alert` says what
+        it records; an entry with no code is kept, as the app lists it.
+
+        Args:
+            water_heater_id: The Water Heater's ``id``, as `WaterHeater.id`
+                gives it.
+
+        Raises:
+            RinnaiValidationError: ``water_heater_id`` is empty; nothing was
+                sent.
+            RinnaiConnectionError: The Rinnai cloud could not be reached.
+            RinnaiApiError: The cloud sent GraphQL errors or a response the
+                library cannot read.
+        """
+        if not water_heater_id:
+            raise RinnaiValidationError("A Water Heater id is needed")
+        entries = await self._items(
+            ERROR_BY_DATE,
+            {"serial_id": water_heater_id, "sortDirection": "DESC"},
+            "errorByDate",
+            "Alerts",
+        )
+        return [parse(AlertHistoryEntry, entry, "an Alert") for entry in entries]
 
     async def set_temperature(
         self,

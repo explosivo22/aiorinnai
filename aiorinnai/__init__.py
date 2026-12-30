@@ -25,6 +25,7 @@ the app offers before sending anything, and raise on failure.
 
 from __future__ import annotations
 
+from aiorinnai.alerts import Alert, AlertKind
 from aiorinnai.auth import Tokens, TokensCallback
 from aiorinnai.client import RinnaiClient
 from aiorinnai.errors import (
@@ -44,6 +45,7 @@ from aiorinnai.models import (
     SENSITIVE_KEYS,
     Account,
     AccountRole,
+    AlertHistoryEntry,
     ModuleModel,
     ModuleStatus,
     RecirculationSchedule,
@@ -59,6 +61,9 @@ __all__ = [
     "SENSITIVE_KEYS",
     "Account",
     "AccountRole",
+    "Alert",
+    "AlertHistoryEntry",
+    "AlertKind",
     "ModuleModel",
     "ModuleStatus",
     "RecirculationSchedule",

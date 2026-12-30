@@ -503,6 +503,14 @@ Obfuscated getter → field maps (useful when reading the decompiled code) for `
 
 The app looks up `error_code` / `warning_code` from `ErrorByDate` items (trimmed) in this map (`alert/adapter/ErrorHistoryAdapter`, `alert/view/AlertDetailFragment`). It shows "Error code X" for `error_code` and "Warning code X" for `warning_code`.
 
+How the screen reads an item (`ErrorHistoryAdapter.onBindViewHolder`, `AlertDetailFragment.onViewCreated$lambda$4`; re-checked in the decompiled APK 2026-12-29):
+- The query is `ErrorByDate` with `{serial_id: Device.id, sortDirection: DESC}` and nothing else: one page, no `limit`, no `nextToken` (`AlertDetailFragment`, `new g(..., o.DESC, ...)`).
+- If `error_code` is non-null it is shown as an error, else if `warning_code` is non-null as a warning, else "Error code N/A". The check is for null only: a blank `error_code` still wins over a warning. The description is looked up with the code trimmed (`StringsKt.j1`), exactly, and is blank for an unknown code.
+- The date shown is the item's `updatedAt` (`n9.g$d.o()`), formatted `yyyy-MM-dd HH:mm:ss`. The newest item also fills the screen's "blocking error" card.
+- The Apollo item (`n9.g$d`) declares `id`, `serial_id` and `updatedAt` non-null; every other field may be null.
+- No screen reads `Device.info.error_code` or `warning_code` (`n9.h$f.o()` and `.v0()` are never called).
+- `ListErrorCodess` feeds only the dealer dashboard's alerts (`AlertsListFragment`, `AlertsListViewModel`, matched against `MonitorByDealer` items); the Control-R screens use this static map.
+
 | Code | Description |
 |---|---|
 | `02` | No Burner Operation During Freeze Protection |
@@ -551,7 +559,7 @@ The app looks up `error_code` / `warning_code` from `ErrorByDate` items (trimmed
 
 ### 6.2 Board error codes [C] (`assets/board_error_codes.json`, 95 entries)
 
-Used by the Pro "Product information" screen (`medusa/professional/productInformation`). Each entry is `{id, error_id, error_code:"error_code_<id>", message, type}`.
+Used by the Pro "Product information" screen (`medusa/professional/productInformation`). Each entry is `{id, error_id, error_code:"error_code_<id>", message, type}`. The screen matches `error_id` exactly and shows `message` (`ProductInformationFragment`: `error_id + " : " + message`).
 
 | error_id | message | type |
 |---|---|---|

@@ -68,6 +68,7 @@ DOCUMENTS = {
     "GetUserByEmail": graphql.GET_USER_BY_EMAIL,
     "DeviceByUser": graphql.DEVICE_BY_USER,
     "GetDevice": graphql.GET_DEVICE,
+    "ErrorByDate": graphql.ERROR_BY_DATE,
     "CreateDeviceSchedule": graphql.CREATE_DEVICE_SCHEDULE,
     "UpdateDeviceSchedule": graphql.UPDATE_DEVICE_SCHEDULE,
     "DeleteDeviceSchedule": graphql.DELETE_DEVICE_SCHEDULE,

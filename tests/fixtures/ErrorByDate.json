@@ -1,0 +1,47 @@
+{
+  "data": {
+    "errorByDate": {
+      "items": [
+        {
+          "id": "5f0c2a1e-8b7d-4c3a-9e6f-1a2b3c4d5e6f",
+          "serial_id": "ABC1234567",
+          "dealer_id": null,
+          "user_id": "6c1b7a2e-1f0d-4b8e-9a3c-5d2e7f8a9b0c",
+          "ayla_dsn": "AC000W000000001",
+          "name": "Water Heater",
+          "lime_scale_error": false,
+          "m01_water_flow_rate_raw": "0",
+          "m02_outlet_temperature": "118",
+          "m04_combustion_cycles": "1240",
+          "m08_inlet_temperature": "58",
+          "error_code": "11",
+          "warning_code": null,
+          "operation_hours": "412",
+          "active": true,
+          "createdAt": "2026-12-20T08:15:30.123Z",
+          "updatedAt": "2026-12-20T08:15:31.456Z"
+        },
+        {
+          "id": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+          "serial_id": "ABC1234567",
+          "dealer_id": null,
+          "user_id": "6c1b7a2e-1f0d-4b8e-9a3c-5d2e7f8a9b0c",
+          "ayla_dsn": "AC000W000000001",
+          "name": "Water Heater",
+          "lime_scale_error": true,
+          "m01_water_flow_rate_raw": "25",
+          "m02_outlet_temperature": "120",
+          "m04_combustion_cycles": "1198",
+          "m08_inlet_temperature": "57",
+          "error_code": null,
+          "warning_code": "LC",
+          "operation_hours": "398",
+          "active": false,
+          "createdAt": "2026-11-02T19:40:00.000Z",
+          "updatedAt": "2026-11-03T07:02:10.000Z"
+        }
+      ],
+      "nextToken": null
+    }
+  }
+}

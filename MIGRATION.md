@@ -9,7 +9,7 @@
 
 ## API changes
 
-**Breaking now:** the 0.5.1 `API`, `api.user`, `api.device`, `Device`, `APIResponse` and the 0.5.1 errors are gone. `RinnaiClient` signs in, reads state and sends the commands; [Commands](#commands) maps each `api.device` call. Recirculation Schedules, Alerts, Firmware Update and the account flows arrive in later slices.
+**Breaking now:** the 0.5.1 `API`, `api.user`, `api.device`, `Device`, `APIResponse` and the 0.5.1 errors are gone. `RinnaiClient` signs in, reads state and sends the commands; [Commands](#commands) maps each `api.device` call. Firmware Update and the account flows arrive in later slices.
 
 ### Client
 
@@ -105,7 +105,7 @@ The integration's device properties map to these fields. `info` and `shadow` are
 | `wifi_ssid`, `wifi_signal_strength` | `water_heater.info.wifi_ssid`, `.wifi_signal_strength` (dBm); also `.local_ip` |
 | `last_known_state` (`activity.eventType`) | `water_heater.module.online`, as the app decides it: `connected`, with a thing name. The Module model is `water_heater.module.model` (`ModuleModel.RWM200` or `ModuleModel.CONTROL_R`). |
 | `is_heating` (`info.domestic_combustion`), `wifi_channel_frequency`, `temperature_table` | not modelled: read `water_heater.raw["info"]` |
-| `error_code` | `water_heater.raw["info"]["error_code"]` for now; **Alerts** arrive in a later slice |
+| `error_code`, `error_description` | `water_heater.info.alerts`: the current error, then the current warning, each an `Alert` with `kind`, `code` and `description`; see [Alerts](#alerts). The codes as sent are `.error_code` and `.warning_code`. |
 
 A value of the wrong kind, such as `"hot"` where a number belongs, or a missing `id` or `thing_name`, raises `RinnaiApiError` rather than becoming wrong state. A field the library does not know is ignored and kept in `raw`.
 
@@ -163,6 +163,22 @@ New in 0.6.0; 0.5.1 had none. Each request is the app's, from its schedule scree
 - **Allowed values.** A schedule needs a name of the characters the app's field allows (ASCII letters and digits, space, and `!?:;,.@#$%&^*()-+={}[]~|/_`), trimmed as the app trims it; at least one `Weekday`; and a start before its end, both wall-clock times on a minute of `water_heater.recirculation_schedule_minute_step` (15 on an RWM200, whose app offers only quarter hours; 1 otherwise). Anything else raises `RinnaiValidationError` before anything is sent. Offer times on that step in the time selector.
 - **Reads can now fail on a schedule.** A schedule the library cannot read, or more schedules than one `GetDevice` returns (the app's query takes no page token for them), raises `RinnaiApiError` for the whole Water Heater, so none goes missing silently.
 - **Retries.** A create carries an id the library makes, as the app does, so retrying a timed-out create can never make a second schedule. If the first attempt did land, the cloud should refuse the repeated id (unverified until the live tests), which raises `RinnaiApiError`; the next read shows the schedule.
+
+### Alerts
+
+New in 0.6.0; 0.5.1 had none beyond the raw `error_code`. Codes and descriptions are the app's (docs/reference/apk-5.1.1.md §6).
+
+| Task | 0.6.0 |
+|---|---|
+| current faults | `water_heater.info.alerts`: a tuple of `Alert`, the error first, then the warning; empty when both codes are null or blank. Read with the Water Heater, so no extra request. |
+| Alert History | `await client.get_alert_history(water_heater.id)`: a `list[AlertHistoryEntry]`, newest first, every page followed. It sends the app's `ErrorByDate` once per page. |
+| an entry | `entry.alert` (an `Alert`, or `None` for an entry that carries no code, which the app lists as "N/A"), `entry.created_at` (the history's order) and `entry.updated_at` (the time the app shows), ISO 8601 strings in UTC; `entry.raw` for the rest |
+| what a code means | `alert.description`: the app's text, from its Control-R table, else its board error codes; `None` for a code neither knows, with `alert.code` kept. `alert.kind` is `AlertKind.ERROR` or `AlertKind.WARNING`. |
+
+- **Replace the integration's code table.** Drop `ERROR_CODE_DESCRIPTIONS` and its normalising: the library matches codes as the app does, trimmed but otherwise exact, so `"02"` is not `"2"`. A sensor's state can be `alert.code`, and its attribute `alert.description`.
+- **Unverified:** that a blank current code means none (the app never reads the current codes; the fixtures send `""`). The live tests should confirm it.
+- **Polling.** Alert History is not part of `get_water_heaters`; read it less often than the state, such as when `info.alerts` changes.
+- Errors map as for reads; an empty `water_heater_id` raises `RinnaiValidationError` before anything is sent. An unknown id gives an empty history, as the cloud sends one.
 
 ### Errors
 

@@ -23,6 +23,7 @@ from mashumaro.config import BaseConfig
 from mashumaro.exceptions import MissingField
 
 from aiorinnai import values
+from aiorinnai.alerts import Alert, AlertKind
 from aiorinnai.errors import RinnaiApiError
 
 _LOGGER = logging.getLogger(__name__)
@@ -247,6 +248,11 @@ class ModuleStatus(_Model):
         return ModuleModel.CONTROL_R
 
 
+def _alert_code(sent: str | None) -> str | None:
+    """Trim a reported code as the app trims it to look it up; None if blank."""
+    return (sent or "").strip() or None
+
+
 def _module_status(value: object) -> ModuleStatus:
     """Take the client's `ModuleStatus` as it is, or read one from its response."""
     if isinstance(value, ModuleStatus):
@@ -319,6 +325,56 @@ class RecirculationSchedule(_Model):
     def __post_deserialize__(cls, obj: RecirculationSchedule) -> RecirculationSchedule:
         _require_text(obj.id)
         return obj
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AlertHistoryEntry(_Model):
+    """One entry of a Water Heater's Alert History (an ``ErrorByDate`` item)."""
+
+    id: str
+    serial_id: str
+    """The id of the Water Heater that reported it."""
+    error_code: str | None = None
+    """The error code as sent; null or blank when the entry is a warning."""
+    warning_code: str | None = None
+    """The warning code as sent."""
+    active: bool | None = None
+    created_at: str | None = field(
+        default=None, metadata=field_options(alias="createdAt")
+    )
+    """When the cloud recorded it, ISO 8601 in UTC; the history is sorted by it."""
+    updated_at: str = field(metadata=field_options(alias="updatedAt"))
+    """When the cloud last saved it, ISO 8601 in UTC; the time the app shows."""
+    raw: dict[str, Any] = field(
+        default_factory=dict, repr=False, compare=False, metadata=_RAW
+    )
+    """The entry as the cloud sent it, for diagnostics."""
+
+    @classmethod
+    @override
+    def __pre_deserialize__(cls, d: dict[Any, Any]) -> dict[Any, Any]:
+        return {**d, "raw": d}
+
+    @classmethod
+    @override
+    def __post_deserialize__(cls, obj: AlertHistoryEntry) -> AlertHistoryEntry:
+        _require_text(obj.id, obj.serial_id)
+        return obj
+
+    @property
+    def alert(self) -> Alert | None:
+        """The Alert this entry records, or None when it carries no code.
+
+        Read as ``ErrorHistoryAdapter`` reads it: the error code if there is
+        one, else the warning code, trimmed. The app takes any non-null
+        error code, so a blank one hides a warning there; here a blank code
+        counts as none, and the app lists a codeless entry as "N/A".
+        """
+        if code := _alert_code(self.error_code):
+            return Alert(kind=AlertKind.ERROR, code=code)
+        if code := _alert_code(self.warning_code):
+            return Alert(kind=AlertKind.WARNING, code=code)
+        return None
 
 
 def _schedules(value: object) -> tuple[RecirculationSchedule, ...]:
@@ -469,6 +525,28 @@ class WaterHeaterInfo(_Model):
     wifi_signal_strength: int | None = None
     """dBm."""
     local_ip: str | None = None
+    error_code: str | None = None
+    """The error code the Water Heater reports now, as sent; blank for none."""
+    warning_code: str | None = None
+    """The warning code the Water Heater reports now, as sent; blank for none."""
+
+    @property
+    def alerts(self) -> tuple[Alert, ...]:
+        """The Alerts the Water Heater reports now: its error, then its warning.
+
+        Empty when both codes are null or blank. Each code is trimmed, as the
+        app trims one to look it up. No screen of the app reads these two
+        fields (it shows Alert History instead), so "blank is none" is the
+        library's reading, unverified until the live tests.
+        """
+        return tuple(
+            Alert(kind=kind, code=code)
+            for kind, sent in (
+                (AlertKind.ERROR, self.error_code),
+                (AlertKind.WARNING, self.warning_code),
+            )
+            if (code := _alert_code(sent))
+        )
 
     @property
     def flow_rate(self) -> float | None:

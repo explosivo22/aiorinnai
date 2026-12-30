@@ -37,6 +37,7 @@ VALID: dict[type[DataClassDictMixin], JSONObject] = {
     models.WaterHeaterShadow: _device()["shadow"],
     models.ModuleStatus: fixture("shadow_serial"),
     models.RecirculationSchedule: _device()["schedule"]["items"][0],
+    models.AlertHistoryEntry: fixture("ErrorByDate")["data"]["errorByDate"]["items"][0],
 }
 
 # Values of the wrong kind for each kind of field.
