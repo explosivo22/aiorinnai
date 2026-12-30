@@ -6,7 +6,7 @@ import asyncio
 import logging
 import uuid
 from datetime import datetime
-from typing import TYPE_CHECKING, Final, Self, override
+from typing import TYPE_CHECKING, Self, override
 from urllib.parse import quote
 
 from aiorinnai.auth import Auth, parse_tokens
@@ -44,7 +44,7 @@ from aiorinnai.models import (
 from aiorinnai.transport import Transport
 from aiorinnai.values import (
     TemperatureUnit,
-    checked_account_profile,
+    checked_account_details,
     checked_duration,
     checked_recirculation_schedule,
     checked_temperature,
@@ -54,6 +54,7 @@ from aiorinnai.values import (
     encode_schedule_date,
     encode_window,
     runs_at,
+    shown_country,
 )
 
 if TYPE_CHECKING:
@@ -69,10 +70,6 @@ if TYPE_CHECKING:
     from aiorinnai.values import TimeWindow, Weekday
 
 _LOGGER = logging.getLogger(__name__)
-
-# How the app's profile screen shows a stored country code: as its name, which
-# its Save then sends (EditUserProfileFragment.initLayout; Constants.COUNTRY_CODE).
-_COUNTRY_NAMES: Final = {"CA": "Canada", "US": "United States"}
 
 
 class RinnaiClient:
@@ -551,7 +548,7 @@ class RinnaiClient:
         phone_country_code: str | None = None,
         phone: str | None = None,
     ) -> None:
-        """Change the Account's profile, as the app's personal profile screen saves it.
+        """Change the Account's details, as the app's personal Save does.
 
         Sends the app's ``UpdateRinnaiUser`` with every field that screen
         saves (``EditUserProfileFragment.updatePersonalProfile``): the id,
@@ -560,7 +557,7 @@ class RinnaiClient:
         value, as the screen shows it: a missing value is empty, and a
         stored country of ``US`` or ``CA`` is its name, ``United States`` or
         ``Canada``. Every field is then checked as the app checks it; see
-        `checked_account_profile` in ``aiorinnai.values``. A field the
+        `checked_account_details` in ``aiorinnai.values``. A field the
         Account lacks must be given, as the app's form makes its user fill
         it in. The state, country and dialling code come from pickers in the
         app; the library checks only that they are present.
@@ -580,35 +577,34 @@ class RinnaiClient:
 
         Raises:
             RinnaiValidationError: The Account is a Dealer's, which the app
-                saves through its Pro screen instead; or the app could not
-                save this profile. Nothing was sent.
+                saves another way (``updateProProfile``); or the app could
+                not save these details. Nothing was sent.
             RinnaiConnectionError: The Rinnai cloud could not be reached.
-            RinnaiApiError: The Rinnai cloud rejected the profile, or did not
+            RinnaiApiError: The Rinnai cloud rejected the details, or did not
                 confirm it.
         """
-        # MainActivity.isPersonal: an Account whose roles hold Dealer is a Pro.
+        # MainActivity.isPersonal is False for an Account whose roles hold Dealer.
         if account.roles is not None and AccountRole.DEALER in account.roles:
             raise RinnaiValidationError(
-                "A Dealer's Account is saved through the app's Pro profile, "
-                "which the library does not offer"
+                "The app saves a Dealer's Account another way, which the "
+                "library does not offer"
             )
-        stored_country = _COUNTRY_NAMES.get(account.country or "", account.country)
-        profile = checked_account_profile(
+        details = checked_account_details(
             email=account.email or "",
             firstname=_kept(firstname, account.firstname),
             lastname=_kept(lastname, account.lastname),
             street=_kept(street, account.street),
             city=_kept(city, account.city),
             state=_kept(state, account.state),
-            country=_kept(country, stored_country),
+            country=_kept(country, shown_country(account.country)),
             zip_code=_kept(zip_code, account.zip),
             phone_country_code=_kept(phone_country_code, account.phone_country_code),
             phone=_kept(phone, account.phone),
         )
         data = await self._transport.graphql(
-            UPDATE_RINNAI_USER, {"input": {"id": account.id, **profile}}
+            UPDATE_RINNAI_USER, {"input": {"id": account.id, **details}}
         )
-        _confirmed(data, "updateRinnaiUser", "the profile")
+        _confirmed(data, "updateRinnaiUser", "the Account's details")
 
     async def create_recirculation_schedule(
         self,
@@ -943,7 +939,7 @@ def _saved(data: JSONObject, field: str) -> RecirculationSchedule:
 
 
 def _kept(given: str | None, stored: str | None) -> str:
-    """Return a given profile field, else the Account's, empty when it has none."""
+    """Return a given field, else the Account's, empty when it has none."""
     if given is not None:
         return given
     return stored or ""

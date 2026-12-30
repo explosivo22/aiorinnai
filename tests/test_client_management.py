@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import aiohttp
 import pytest
 
 import aiorinnai
@@ -20,7 +21,8 @@ from tests.test_client_commands import client, water_heater
 from tests.test_client_schedules import APPSYNC, mutations
 
 if TYPE_CHECKING:
-    import aiohttp
+    from collections.abc import Awaitable, Callable
+
     from aioresponses import aioresponses
 
 
@@ -194,7 +196,7 @@ GOOD_PHONE = {"phone": "3095550123"}
         ),  # fullwidth digits
     ],
 )
-async def test_a_profile_the_app_would_not_save_sends_nothing(
+async def test_details_the_app_would_not_save_send_nothing(
     mock: aioresponses,
     session: aiohttp.ClientSession,
     record: dict[str, object],
@@ -206,7 +208,7 @@ async def test_a_profile_the_app_would_not_save_sends_nothing(
     assert not mock.requests
 
 
-async def test_a_dealer_account_is_refused_as_the_personal_save_is_not_its_own(
+async def test_a_dealers_account_is_refused_as_the_personal_save_is_not_its_own(
     mock: aioresponses, session: aiohttp.ClientSession
 ) -> None:
     with pytest.raises(aiorinnai.RinnaiValidationError):
@@ -224,10 +226,58 @@ async def test_a_dealer_account_is_refused_as_the_personal_save_is_not_its_own(
         {"data": None, "errors": [{"message": "Not Authorized to access"}]},
     ],
 )
-async def test_a_profile_the_cloud_does_not_confirm_is_an_api_error(
+async def test_details_the_cloud_do_not_confirm_are_an_api_error(
     mock: aioresponses, session: aiohttp.ClientSession, answer: object
 ) -> None:
     mock.post(APPSYNC, payload=answer)
 
     with pytest.raises(aiorinnai.RinnaiApiError):
         await client(session).update_account(account(), **GOOD_PHONE)
+
+
+# Both mutations, with valid arguments, for the tests that apply to each.
+type Call = Callable[[aiorinnai.RinnaiClient], Awaitable[None]]
+CALLS: dict[str, Call] = {
+    "rename": lambda c: c.rename_water_heater(water_heater(), name="Garage"),
+    "update_account": lambda c: c.update_account(account(), **GOOD_PHONE),
+}
+
+
+@pytest.fixture(params=sorted(CALLS))
+def call(request: pytest.FixtureRequest) -> Call:
+    return CALLS[request.param]
+
+
+@pytest.mark.parametrize(
+    ("status", "error"),
+    [
+        (400, aiorinnai.RinnaiApiError),
+        (401, aiorinnai.RinnaiApiError),  # AppSync takes no Account token
+        (429, aiorinnai.RinnaiRateLimitError),
+        (500, aiorinnai.RinnaiConnectionError),
+    ],
+)
+async def test_a_refused_mutation_raises_by_category_and_is_not_retried(
+    mock: aioresponses,
+    session: aiohttp.ClientSession,
+    call: Call,
+    status: int,
+    error: type[aiorinnai.RinnaiError],
+) -> None:
+    mock.post(APPSYNC, status=status, repeat=True)
+
+    with pytest.raises(error) as raised:
+        await call(client(session))
+
+    assert type(raised.value) is error
+    assert len(mutations(mock)) == 1
+
+
+async def test_a_mutation_that_cannot_connect_raises_the_connection_error(
+    mock: aioresponses, session: aiohttp.ClientSession, call: Call
+) -> None:
+    mock.post(APPSYNC, exception=aiohttp.ClientConnectionError(), repeat=True)
+
+    with pytest.raises(aiorinnai.RinnaiConnectionError):
+        await call(client(session))
+    assert len(mutations(mock)) == 2  # one retry, the default

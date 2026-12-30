@@ -337,7 +337,7 @@ def test_an_account_reads_its_record() -> None:
     assert signed_in.raw["username"] == "someone@example.com"
 
 
-def test_an_account_reads_the_profile_the_app_edits() -> None:
+def test_an_account_reads_the_details_the_app_edits() -> None:
     signed_in = account()
 
     assert (

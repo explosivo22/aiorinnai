@@ -96,12 +96,32 @@ _WEEK: Final = tuple(Weekday)  # Sunday first, as the app numbers them
 RWM200_SCHEDULE_MINUTE_STEP: Final = 15
 CONTROL_R_SCHEDULE_MINUTE_STEP: Final = 1
 
-# What the app's name field lets a user type (etScheduleName's
-# android:digits, valid_input_with_special_char), on one line.
-_NAME_CHARACTERS: Final = frozenset(
-    "1234567890qwertyuiopasdfghjklzxcvbnm "
-    "QWERTYUIOPASDFGHJKLZXCVBNM!?:;,.@#$%&^*()-+={}[]~|/_"
-)
+# The app's android:digits sets (res/values/strings.xml), named after their
+# string resources: what a text field lets a user type.
+_WITHOUT_SPECIAL_CHAR: Final = frozenset(
+    "1234567890qwertyuiopasdfghjklzxcvbnm QWERTYUIOPASDFGHJKLZXCVBNM"
+)  # valid_input_without_special_char
+_SPECIAL_CHAR_HYPHEN_UNDERSCORE: Final = _WITHOUT_SPECIAL_CHAR | frozenset("-_")
+# valid_input_special_char_hypen_underscore
+_WITH_SPECIAL_CHAR: Final = _WITHOUT_SPECIAL_CHAR | frozenset(
+    "!?:;,.@#$%&^*()-+={}[]~|/_"
+)  # valid_input_with_special_char
+
+
+def _typed(value: str, allowed: frozenset[str], message: str) -> str:
+    """Return ``value`` trimmed, as the app trims a field, if it is a typed one.
+
+    The app refuses a field that is empty once trimmed
+    (``ValidationHelper.isFieldIsEmpty``), and its ``android:digits`` let
+    only ``allowed`` be typed.
+
+    Raises:
+        RinnaiValidationError: With ``message``, when it is not.
+    """
+    trimmed = value.strip()
+    if not trimmed or not set(trimmed) <= allowed:
+        raise RinnaiValidationError(message)
+    return trimmed
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -218,14 +238,13 @@ def checked_recirculation_schedule(
     Raises:
         RinnaiValidationError: Any of them is not one the app could save.
     """
-    trimmed = name.strip()
-    if not trimmed:
-        raise RinnaiValidationError("A Recirculation Schedule needs a name")
-    if not set(trimmed) <= _NAME_CHARACTERS:
-        raise RinnaiValidationError(
-            "A Recirculation Schedule's name may hold only the letters, digits, "
-            "spaces and symbols the app allows"
-        )
+    # etScheduleName allows valid_input_with_special_char.
+    trimmed = _typed(
+        name,
+        _WITH_SPECIAL_CHAR,
+        "A Recirculation Schedule needs a name of the letters, digits, spaces "
+        "and symbols the app allows",
+    )
     if isinstance(days, str):
         raise RinnaiValidationError("Give the days as a collection of Weekday")
     try:
@@ -255,13 +274,6 @@ def checked_recirculation_schedule(
     return trimmed, ordered, TimeWindow(start=start, end=end)
 
 
-# What the app's Water Heater name field lets a user type (EditDeviceFragment's
-# etDeviceName android:digits, valid_input_special_char_hypen_underscore).
-_WATER_HEATER_NAME_CHARACTERS: Final = frozenset(
-    "1234567890qwertyuiopasdfghjklzxcvbnm QWERTYUIOPASDFGHJKLZXCVBNM-_"
-)
-
-
 def checked_water_heater_name(name: str) -> str:
     """Return a Water Heater's new name as the app's Edit screen sends it.
 
@@ -272,19 +284,17 @@ def checked_water_heater_name(name: str) -> str:
     Raises:
         RinnaiValidationError: The app could not save this name.
     """
-    trimmed = name.strip()
-    if not trimmed:
-        raise RinnaiValidationError("A Water Heater needs a name")
-    if not set(trimmed) <= _WATER_HEATER_NAME_CHARACTERS:
-        raise RinnaiValidationError(
-            "A Water Heater's name may hold only letters, digits, spaces, "
-            "hyphens and underscores, as in the app"
-        )
-    return trimmed
+    # etDeviceName allows valid_input_special_char_hypen_underscore.
+    return _typed(
+        name,
+        _SPECIAL_CHAR_HYPHEN_UNDERSCORE,
+        "A Water Heater needs a name of letters, digits, spaces, hyphens and "
+        "underscores, as in the app",
+    )
 
 
-# The Account profile screen's rules (EditUserProfileFragment, its layout
-# fragment_edit_user_profile, and ValidationHelper). Java's \d is ASCII only,
+# The rules of the app's screen for an Account's details (EditUserProfileFragment,
+# its layout fragment_edit_user_profile, and ValidationHelper). Java's \d is ASCII only,
 # so each pattern spells out [0-9].
 _PERSON_NAME: Final = re.compile(r"[A-Za-z _@!#$%^&\-,]+")  # isNameValid
 _FIRST_NAME_MAX_LENGTH: Final = 25  # first_name_max_length
@@ -294,12 +304,9 @@ _EMAIL: Final = re.compile(
     r"[a-zA-Z0-9+._%\-]{1,256}@[a-zA-Z0-9][a-zA-Z0-9\-]{0,64}"
     r"(\.[a-zA-Z0-9][a-zA-Z0-9\-]{0,25})+"
 )
-# etAddress allows valid_input_with_special_char, as a schedule name does.
-_STREET_CHARACTERS: Final = _NAME_CHARACTERS
-# etCity allows valid_input_without_special_char.
-_CITY_CHARACTERS: Final = frozenset(
-    "1234567890qwertyuiopasdfghjklzxcvbnm QWERTYUIOPASDFGHJKLZXCVBNM"
-)
+# How the screen shows a stored country code: as its name, which its Save
+# then sends (EditUserProfileFragment.initLayout; Constants.COUNTRY_CODE).
+_COUNTRY_NAMES: Final = {"CA": "Canada", "US": "United States"}
 _US_ZIP: Final = re.compile(r"[0-9]{5}(?:-[0-9]{4})?")  # isZipCodeValid
 _OTHER_ZIP: Final = re.compile(r"[A-Za-z][0-9][A-Za-z] ?[0-9][A-Za-z][0-9]")
 # etPhoneNumber: inputType number, maxLength phone_number_max_length (10), and
@@ -307,7 +314,12 @@ _OTHER_ZIP: Final = re.compile(r"[A-Za-z][0-9][A-Za-z] ?[0-9][A-Za-z][0-9]")
 _PHONE: Final = re.compile(r"[0-9]{10}")
 
 
-def checked_account_profile(
+def shown_country(stored: str | None) -> str | None:
+    """Return a stored country as the app's screen shows it, and so saves it."""
+    return _COUNTRY_NAMES.get(stored or "", stored)
+
+
+def checked_account_details(
     *,
     email: str,
     firstname: str,
@@ -320,7 +332,7 @@ def checked_account_profile(
     phone_country_code: str,
     phone: str,
 ) -> dict[str, str]:
-    """Return an Account's profile as the app's personal Save sends it.
+    """Return an Account's details as the app's personal Save sends them.
 
     Each field is trimmed, as ``EditUserProfileFragment.setValues`` trims it,
     then checked as ``validateUserProfile`` and the fields' input rules check
@@ -333,7 +345,7 @@ def checked_account_profile(
     exactly 10 digits.
 
     Raises:
-        RinnaiValidationError: The app could not save this profile; the
+        RinnaiValidationError: The app could not save these details; the
             message names the first field at fault, in the app's order.
     """
     fields = {
@@ -360,17 +372,21 @@ def checked_account_profile(
             )
     if not _EMAIL.fullmatch(fields["email"]):
         raise RinnaiValidationError("The Account has no valid email address")
-    if not fields["street"] or not set(fields["street"]) <= _STREET_CHARACTERS:
-        raise RinnaiValidationError(
-            "The street must be present, of the characters the app allows"
-        )
+    # etAddress allows valid_input_with_special_char.
+    _typed(
+        fields["street"],
+        _WITH_SPECIAL_CHAR,
+        "The street must be present, of the characters the app allows",
+    )
     for key in ("country", "state"):
         if not fields[key]:
             raise RinnaiValidationError(f"The {key} must be present")
-    if not fields["city"] or not set(fields["city"]) <= _CITY_CHARACTERS:
-        raise RinnaiValidationError(
-            "The city must be present, of letters, digits and spaces"
-        )
+    # etCity allows valid_input_without_special_char.
+    _typed(
+        fields["city"],
+        _WITHOUT_SPECIAL_CHAR,
+        "The city must be present, of letters, digits and spaces",
+    )
     united_states = fields["country"].casefold() in {"united states", "us"}
     if not (_US_ZIP if united_states else _OTHER_ZIP).fullmatch(fields["zip"]):
         raise RinnaiValidationError(

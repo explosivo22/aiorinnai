@@ -187,7 +187,7 @@ class Account(_Model):
     state: str | None = None
     zip: str | None = None
     country: str | None = None
-    """As saved: the app's profile screen saves a country's name, such as
+    """As saved: the app's Save sends a country's name, such as
     ``United States``; older records may hold a code, such as ``US``."""
     phone_country_code: str | None = None
     """The dialling code, as the app writes it: ``+1``."""

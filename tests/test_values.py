@@ -219,7 +219,7 @@ def test_a_water_heater_name_the_app_refuses_raises(name: str) -> None:
         values.checked_water_heater_name(name)
 
 
-PROFILE = {
+DETAILS = {
     "email": "pat@example.com",
     "firstname": "Pat",
     "lastname": "Smith-Jones",
@@ -233,11 +233,11 @@ PROFILE = {
 }
 
 
-def test_a_valid_profile_comes_back_under_the_clouds_field_names() -> None:
-    fields = values.checked_account_profile(**PROFILE)
+def test_valid_details_come_back_under_the_clouds_field_names() -> None:
+    fields = values.checked_account_details(**DETAILS)
 
     assert fields == {
-        **{key: value for key, value in PROFILE.items() if key != "zip_code"},
+        **{key: value for key, value in DETAILS.items() if key != "zip_code"},
         "zip": "61602",
     }
 
@@ -254,8 +254,8 @@ def test_a_valid_profile_comes_back_under_the_clouds_field_names() -> None:
     ],
 )
 def test_the_zip_pattern_follows_the_country(country: str, zip_code: str) -> None:
-    fields = values.checked_account_profile(
-        **{**PROFILE, "country": country, "zip_code": zip_code}
+    fields = values.checked_account_details(
+        **{**DETAILS, "country": country, "zip_code": zip_code}
     )
 
     assert fields["zip"] == zip_code
@@ -272,14 +272,14 @@ def test_the_zip_pattern_follows_the_country(country: str, zip_code: str) -> Non
 )
 def test_a_zip_off_the_countrys_pattern_raises(country: str, zip_code: str) -> None:
     with pytest.raises(RinnaiValidationError):
-        values.checked_account_profile(
-            **{**PROFILE, "country": country, "zip_code": zip_code}
+        values.checked_account_details(
+            **{**DETAILS, "country": country, "zip_code": zip_code}
         )
 
 
 def test_names_may_reach_the_apps_lengths_but_not_pass_them() -> None:
-    values.checked_account_profile(
-        **{**PROFILE, "firstname": "P" * 25, "lastname": "S" * 30}
+    values.checked_account_details(
+        **{**DETAILS, "firstname": "P" * 25, "lastname": "S" * 30}
     )
     with pytest.raises(RinnaiValidationError):
-        values.checked_account_profile(**{**PROFILE, "firstname": "P" * 26})
+        values.checked_account_details(**{**DETAILS, "firstname": "P" * 26})

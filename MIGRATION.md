@@ -200,11 +200,11 @@ New in 0.6.0; 0.5.1 had neither. Each sends the app's GraphQL mutation (docs/ref
 | Task | 0.6.0 |
 |---|---|
 | rename | `await client.rename_water_heater(water_heater, name="Garage")`: the name is trimmed, and must be ASCII letters, digits, spaces, `-` or `_`, as the app's field allows. Unlike the app's Edit screen, it sends no timezone; use `set_timezone` for that. |
-| edit the profile | `await client.update_account(account, phone="3095550123")`, with `account` from `get_account()`: give only what changes (`firstname`, `lastname`, `street`, `city`, `state`, `country`, `zip_code`, `phone_country_code`, `phone`). It sends every field of the app's profile Save, the rest from `account`, and the email unchanged. |
+| edit the Account's details | `await client.update_account(account, phone="3095550123")`, with `account` from `get_account()`: give only what changes (`firstname`, `lastname`, `street`, `city`, `state`, `country`, `zip_code`, `phone_country_code`, `phone`). It sends every field of the app's personal Save, the rest from `account`, and the email unchanged. |
 
-- **Checks.** Every profile field is checked as the app checks it before anything is sent, including the fields not given: names of letters and `_@!#$%^&-,` (first at most 25, last at most 30), a 10-digit phone, and a zip in the US pattern when the country is `United States`, else the Canadian one. An Account the app's form would refuse, such as one with a 7-digit phone on record, needs the field given. Anything else raises `RinnaiValidationError`.
+- **Checks.** Every field is checked as the app checks it before anything is sent, including the fields not given: names of letters and `_@!#$%^&-,` (first at most 25, last at most 30), a 10-digit phone, and a zip in the US pattern when the country is `United States`, else the Canadian one. An Account the app's form would refuse, such as one with a 7-digit phone on record, needs the field given. Anything else raises `RinnaiValidationError`.
 - **Country.** A stored `US` or `CA` is sent as `United States` or `Canada`, as the app's Save sends it.
-- **Dealers.** `update_account` refuses an Account whose `roles` include `AccountRole.DEALER`; the app saves those through its Pro screen.
+- **Dealers.** `update_account` refuses an Account whose `roles` include `AccountRole.DEALER`; the app saves those another way.
 - **Dealer Monitoring** is not offered: in app 5.1.1 only the Dealer sees and answers it.
 
 ### Errors
