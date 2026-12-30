@@ -6,7 +6,7 @@ import asyncio
 import logging
 import uuid
 from datetime import datetime
-from typing import TYPE_CHECKING, Self, override
+from typing import TYPE_CHECKING, Final, Self, override
 from urllib.parse import quote
 
 from aiorinnai.auth import Auth, parse_tokens
@@ -28,10 +28,13 @@ from aiorinnai.graphql import (
     ERROR_BY_DATE,
     GET_DEVICE,
     GET_USER_BY_EMAIL,
+    UPDATE_DEVICE,
     UPDATE_DEVICE_SCHEDULE,
+    UPDATE_RINNAI_USER,
 )
 from aiorinnai.models import (
     Account,
+    AccountRole,
     AlertHistoryEntry,
     ModuleStatus,
     RecirculationSchedule,
@@ -41,10 +44,12 @@ from aiorinnai.models import (
 from aiorinnai.transport import Transport
 from aiorinnai.values import (
     TemperatureUnit,
+    checked_account_profile,
     checked_duration,
     checked_recirculation_schedule,
     checked_temperature,
     checked_timezone,
+    checked_water_heater_name,
     encode_days,
     encode_schedule_date,
     encode_window,
@@ -64,6 +69,10 @@ if TYPE_CHECKING:
     from aiorinnai.values import TimeWindow, Weekday
 
 _LOGGER = logging.getLogger(__name__)
+
+# How the app's profile screen shows a stored country code: as its name, which
+# its Save then sends (EditUserProfileFragment.initLayout; Constants.COUNTRY_CODE).
+_COUNTRY_NAMES: Final = {"CA": "Canada", "US": "United States"}
 
 
 class RinnaiClient:
@@ -499,6 +508,108 @@ class RinnaiClient:
         zone = checked_timezone(timezone)
         await self._set_shadow(water_heater, {"timezone": zone.value})
 
+    async def rename_water_heater(
+        self, water_heater: WaterHeater, *, name: str
+    ) -> None:
+        """Rename the Water Heater, as the app's Edit screen saves its name.
+
+        Sends the app's ``UpdateDevice`` with the id and the name only
+        (``EditDeviceFragment``). That screen also resends the timezone it
+        shows; this sends none, and `set_timezone` changes it instead.
+
+        Args:
+            water_heater: The Water Heater to rename.
+            name: Its new name, of letters, digits, spaces, hyphens and
+                underscores, as the app's field allows; trimmed, as the app
+                trims it.
+
+        Raises:
+            RinnaiValidationError: The name is empty or holds a character the
+                app refuses; nothing was sent.
+            RinnaiConnectionError: The Rinnai cloud could not be reached.
+            RinnaiApiError: The Rinnai cloud rejected the name, or did not
+                confirm it.
+        """
+        device_name = checked_water_heater_name(name)
+        data = await self._transport.graphql(
+            UPDATE_DEVICE,
+            {"input": {"id": water_heater.id, "device_name": device_name}},
+        )
+        _confirmed(data, "updateDevice", "the new name")
+
+    async def update_account(
+        self,
+        account: Account,
+        *,
+        firstname: str | None = None,
+        lastname: str | None = None,
+        street: str | None = None,
+        city: str | None = None,
+        state: str | None = None,
+        country: str | None = None,
+        zip_code: str | None = None,
+        phone_country_code: str | None = None,
+        phone: str | None = None,
+    ) -> None:
+        """Change the Account's profile, as the app's personal profile screen saves it.
+
+        Sends the app's ``UpdateRinnaiUser`` with every field that screen
+        saves (``EditUserProfileFragment.updatePersonalProfile``): the id,
+        the email, which the screen shows but does not let anyone change,
+        and the nine fields below. Whatever is not given keeps the Account's
+        value, as the screen shows it: a missing value is empty, and a
+        stored country of ``US`` or ``CA`` is its name, ``United States`` or
+        ``Canada``. Every field is then checked as the app checks it; see
+        `checked_account_profile` in ``aiorinnai.values``. A field the
+        Account lacks must be given, as the app's form makes its user fill
+        it in. The state, country and dialling code come from pickers in the
+        app; the library checks only that they are present.
+
+        Args:
+            account: The Account, from `get_account`.
+            firstname: A new first name.
+            lastname: A new last name.
+            street: A new street address.
+            city: A new city.
+            state: A new state or province, by name, as the app's list
+                names it.
+            country: A new country, by name, such as ``United States``.
+            zip_code: A new ZIP or postal code; saved as ``zip``.
+            phone_country_code: A new dialling code, such as ``+1``.
+            phone: A new phone number, of 10 digits.
+
+        Raises:
+            RinnaiValidationError: The Account is a Dealer's, which the app
+                saves through its Pro screen instead; or the app could not
+                save this profile. Nothing was sent.
+            RinnaiConnectionError: The Rinnai cloud could not be reached.
+            RinnaiApiError: The Rinnai cloud rejected the profile, or did not
+                confirm it.
+        """
+        # MainActivity.isPersonal: an Account whose roles hold Dealer is a Pro.
+        if account.roles is not None and AccountRole.DEALER in account.roles:
+            raise RinnaiValidationError(
+                "A Dealer's Account is saved through the app's Pro profile, "
+                "which the library does not offer"
+            )
+        stored_country = _COUNTRY_NAMES.get(account.country or "", account.country)
+        profile = checked_account_profile(
+            email=account.email or "",
+            firstname=_kept(firstname, account.firstname),
+            lastname=_kept(lastname, account.lastname),
+            street=_kept(street, account.street),
+            city=_kept(city, account.city),
+            state=_kept(state, account.state),
+            country=_kept(country, stored_country),
+            zip_code=_kept(zip_code, account.zip),
+            phone_country_code=_kept(phone_country_code, account.phone_country_code),
+            phone=_kept(phone, account.phone),
+        )
+        data = await self._transport.graphql(
+            UPDATE_RINNAI_USER, {"input": {"id": account.id, **profile}}
+        )
+        _confirmed(data, "updateRinnaiUser", "the profile")
+
     async def create_recirculation_schedule(
         self,
         water_heater: WaterHeater,
@@ -829,6 +940,19 @@ def _module_refused(status: int, _body: bytes) -> RinnaiError:
 def _saved(data: JSONObject, field: str) -> RecirculationSchedule:
     """Read the schedule a schedule mutation returns, which confirms it."""
     return parse(RecirculationSchedule, data.get(field), "a Recirculation Schedule")
+
+
+def _kept(given: str | None, stored: str | None) -> str:
+    """Return a given profile field, else the Account's, empty when it has none."""
+    if given is not None:
+        return given
+    return stored or ""
+
+
+def _confirmed(data: JSONObject, field: str, what: str) -> None:
+    """Check that a mutation returned its record, as the app checks for success."""
+    if not isinstance(data.get(field), dict):
+        raise RinnaiApiError(f"Rinnai cloud did not confirm {what}")
 
 
 def _one_error(failures: ExceptionGroup[Exception]) -> Exception:

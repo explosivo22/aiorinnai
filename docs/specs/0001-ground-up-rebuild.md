@@ -139,10 +139,10 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 
 ### Water Heater, Account and Dealer management
 
-82. As an integration developer, I want to rename a **Water Heater**, so that its name matches the app.
-83. As a library user, I want to update my **Account** profile fields the app lets me edit, so that I have parity with the app.
-84. As a library user, I want to see pending **Dealer Monitoring** requests for my **Water Heaters**, so that I know who asks to watch them.
-85. As a library user, I want to accept, decline or cancel **Dealer Monitoring**, so that I control who watches my **Water Heater**.
+82. As an integration developer, I want to rename a **Water Heater**, so that its name matches the app. ✅ slice 9 (`rename_water_heater` sends the name only, not the timezone the app's Edit screen resends; see slice 9)
+83. As a library user, I want to update my **Account** profile fields the app lets me edit, so that I have parity with the app. ✅ slice 9 (`update_account`, the app's personal Save; a Dealer's Account is refused, and the picker fields are checked only as present)
+84. As a library user, I want to see pending **Dealer Monitoring** requests for my **Water Heaters**, so that I know who asks to watch them. **Deferred** (slice 9): in app 5.1.1 only a Dealer's Account sees requests, and no screen of an owner's reads them; see slice 9.
+85. As a library user, I want to accept, decline or cancel **Dealer Monitoring**, so that I control who watches my **Water Heater**. **Deferred** with story 84: the app sends every one of these as the Dealer.
 
 ### Local network control
 
@@ -206,6 +206,7 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
   - Shadow commands use PATCH on the `prod.iotapi-rinnai.us/old` thing-shadow path, with a JSON body and the ID token as Bearer.
   - Connection and firmware status come from the shadow-by-serial GET.
   - Firmware Update is status only: the shadow-by-serial GET's `ota_upgrade`, read as the app reads it. Neither firmware POST is sent (slice 8).
+  - Renaming sends `UpdateDevice` with the id and name only, and the Account profile `UpdateRinnaiUser` with the personal Save's eleven fields. No `MonitorByDealer` or `UpdateDealerMonitoring` is sent (slice 9).
   - The user agent is `aiorinnai/<version>`.
 - **Command payloads** are the app's, one to one:
   - **Temperature:** priority status plus the domestic temperature in °F.
@@ -254,7 +255,7 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
   6. Recirculation Schedules (stories 59–66, and 29 for schedule pages): landed. [Ticket](0001-ground-up-rebuild/issues/06-recirculation-schedules.md).
   7. Alerts (stories 72–77): landed. [Ticket](0001-ground-up-rebuild/issues/07-alerts.md).
   8. Firmware Update (stories 78–81): landed. [Ticket](0001-ground-up-rebuild/issues/08-firmware-update.md).
-  9. Water Heater, Account and Dealer management (stories 82–85). [Ticket](0001-ground-up-rebuild/issues/09-water-heater-account-and-dealer-management.md).
+  9. Water Heater, Account and Dealer management (stories 82–85): landed. [Ticket](0001-ground-up-rebuild/issues/09-water-heater-account-and-dealer-management.md).
   10. account flows (stories 20–26). [Ticket](0001-ground-up-rebuild/issues/10-account-flows.md).
   11. local client (stories 86–90). [Ticket](0001-ground-up-rebuild/issues/11-local-client.md).
   12. docs, smoke script and agent guidance (stories 101–104, 106, 108, 112). [Ticket](0001-ground-up-rebuild/issues/12-docs-smoke-script-and-agent-guidance.md).

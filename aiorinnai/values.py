@@ -255,6 +255,137 @@ def checked_recirculation_schedule(
     return trimmed, ordered, TimeWindow(start=start, end=end)
 
 
+# What the app's Water Heater name field lets a user type (EditDeviceFragment's
+# etDeviceName android:digits, valid_input_special_char_hypen_underscore).
+_WATER_HEATER_NAME_CHARACTERS: Final = frozenset(
+    "1234567890qwertyuiopasdfghjklzxcvbnm QWERTYUIOPASDFGHJKLZXCVBNM-_"
+)
+
+
+def checked_water_heater_name(name: str) -> str:
+    """Return a Water Heater's new name as the app's Edit screen sends it.
+
+    Trimmed, as ``EditDeviceFragment`` trims it; it must not be empty
+    (``ValidationHelper.isFieldIsEmpty``) and may hold only the characters
+    its field allows: letters, digits, spaces, hyphens and underscores.
+
+    Raises:
+        RinnaiValidationError: The app could not save this name.
+    """
+    trimmed = name.strip()
+    if not trimmed:
+        raise RinnaiValidationError("A Water Heater needs a name")
+    if not set(trimmed) <= _WATER_HEATER_NAME_CHARACTERS:
+        raise RinnaiValidationError(
+            "A Water Heater's name may hold only letters, digits, spaces, "
+            "hyphens and underscores, as in the app"
+        )
+    return trimmed
+
+
+# The Account profile screen's rules (EditUserProfileFragment, its layout
+# fragment_edit_user_profile, and ValidationHelper). Java's \d is ASCII only,
+# so each pattern spells out [0-9].
+_PERSON_NAME: Final = re.compile(r"[A-Za-z _@!#$%^&\-,]+")  # isNameValid
+_FIRST_NAME_MAX_LENGTH: Final = 25  # first_name_max_length
+_LAST_NAME_MAX_LENGTH: Final = 30  # last_name_max_length
+# Android's Patterns.EMAIL_ADDRESS, which isValidEmailId matches.
+_EMAIL: Final = re.compile(
+    r"[a-zA-Z0-9+._%\-]{1,256}@[a-zA-Z0-9][a-zA-Z0-9\-]{0,64}"
+    r"(\.[a-zA-Z0-9][a-zA-Z0-9\-]{0,25})+"
+)
+# etAddress allows valid_input_with_special_char, as a schedule name does.
+_STREET_CHARACTERS: Final = _NAME_CHARACTERS
+# etCity allows valid_input_without_special_char.
+_CITY_CHARACTERS: Final = frozenset(
+    "1234567890qwertyuiopasdfghjklzxcvbnm QWERTYUIOPASDFGHJKLZXCVBNM"
+)
+_US_ZIP: Final = re.compile(r"[0-9]{5}(?:-[0-9]{4})?")  # isZipCodeValid
+_OTHER_ZIP: Final = re.compile(r"[A-Za-z][0-9][A-Za-z] ?[0-9][A-Za-z][0-9]")
+# etPhoneNumber: inputType number, maxLength phone_number_max_length (10), and
+# isValidPhoneNumber's exact length.
+_PHONE: Final = re.compile(r"[0-9]{10}")
+
+
+def checked_account_profile(
+    *,
+    email: str,
+    firstname: str,
+    lastname: str,
+    street: str,
+    city: str,
+    state: str,
+    country: str,
+    zip_code: str,
+    phone_country_code: str,
+    phone: str,
+) -> dict[str, str]:
+    """Return an Account's profile as the app's personal Save sends it.
+
+    Each field is trimmed, as ``EditUserProfileFragment.setValues`` trims it,
+    then checked as ``validateUserProfile`` and the fields' input rules check
+    it: the names of the letters and symbols the app allows, the first at
+    most 25 characters and the last at most 30; an email address; a street
+    and city of the characters their fields allow; a state, country and
+    dialling code, which the app's pickers fill, present; the zip in the
+    US pattern when the country is ``United States`` or ``us``, ignoring
+    case, else in the Canadian one, as the app reads it; and a phone of
+    exactly 10 digits.
+
+    Raises:
+        RinnaiValidationError: The app could not save this profile; the
+            message names the first field at fault, in the app's order.
+    """
+    fields = {
+        "email": email.strip(),
+        "firstname": firstname.strip(),
+        "lastname": lastname.strip(),
+        "street": street.strip(),
+        "city": city.strip(),
+        "state": state.strip(),
+        "country": country.strip(),
+        "zip": zip_code.strip(),
+        "phone_country_code": phone_country_code.strip(),
+        "phone": phone.strip(),
+    }
+    for key, label, limit in (
+        ("firstname", "first name", _FIRST_NAME_MAX_LENGTH),
+        ("lastname", "last name", _LAST_NAME_MAX_LENGTH),
+    ):
+        value = fields[key]
+        if not _PERSON_NAME.fullmatch(value) or len(value) > limit:
+            raise RinnaiValidationError(
+                f"The {label} must be 1 to {limit} letters, spaces or the "
+                "symbols _@!#$%^&-, as in the app"
+            )
+    if not _EMAIL.fullmatch(fields["email"]):
+        raise RinnaiValidationError("The Account has no valid email address")
+    if not fields["street"] or not set(fields["street"]) <= _STREET_CHARACTERS:
+        raise RinnaiValidationError(
+            "The street must be present, of the characters the app allows"
+        )
+    for key in ("country", "state"):
+        if not fields[key]:
+            raise RinnaiValidationError(f"The {key} must be present")
+    if not fields["city"] or not set(fields["city"]) <= _CITY_CHARACTERS:
+        raise RinnaiValidationError(
+            "The city must be present, of letters, digits and spaces"
+        )
+    united_states = fields["country"].casefold() in {"united states", "us"}
+    if not (_US_ZIP if united_states else _OTHER_ZIP).fullmatch(fields["zip"]):
+        raise RinnaiValidationError(
+            "The zip must be a US ZIP code (12345 or 12345-6789) in the United "
+            "States, and a Canadian postal code (A1A 1A1) elsewhere, as in the app"
+        )
+    if not fields["phone"]:
+        raise RinnaiValidationError("The phone must be present")
+    if not fields["phone_country_code"]:
+        raise RinnaiValidationError("The phone's country code must be present")
+    if not _PHONE.fullmatch(fields["phone"]):
+        raise RinnaiValidationError("The phone must be exactly 10 digits")
+    return fields
+
+
 def runs_at(days: Iterable[Weekday], window: TimeWindow, now: datetime) -> bool:
     """Return whether ``now`` falls inside the window on one of ``days``.
 

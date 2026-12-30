@@ -73,7 +73,7 @@ Every read returns a typed, frozen snapshot instead of a dict, and raises instea
 
 | 0.5.1 | 0.6.0 |
 |---|---|
-| `await api.user.get_info()`, the Account with `devices.items` nested, or `None` | `await client.get_account()`, an `Account` (`id`, `email`, `name`, `firstname`, `lastname`, `roles`); `await client.get_water_heaters()` for the heaters. An Account with no record raises `RinnaiNotFoundError`. |
+| `await api.user.get_info()`, the Account with `devices.items` nested, or `None` | `await client.get_account()`, an `Account` (`id`, `email`, `name`, `firstname`, `lastname`, `street`, `city`, `state`, `zip`, `country`, `phone_country_code`, `phone`, `roles`); `await client.get_water_heaters()` for the heaters. An Account with no record raises `RinnaiNotFoundError`. |
 | `user_info["devices"]["items"]` | `await client.get_water_heaters()`: a `list[WaterHeater]`, every page followed. It runs the app's `GetUserByEmail`, `DeviceByUser`, then `GetDevice` and the Module read for each heater at once, so each snapshot is complete. One coordinator poll is this one call. |
 | `await api.device.get_info(device_id)`, the raw response, or `{}` | `await client.get_water_heater(water_heater_id)`, a `WaterHeater`. An unknown id raises `RinnaiNotFoundError`; an empty one raises `RinnaiValidationError` before anything is sent. |
 | `device_info["data"]["getDevice"]` | the `WaterHeater` itself; its `raw` is that dict, unchanged |
@@ -192,6 +192,20 @@ New in 0.6.0, and read-only. The library reports a Module's Firmware Update but 
 
 - **Update entity.** An update entity can show the installed version and whether an update is offered. It must not offer to install: the library has no method for that. It cannot show the latest version's number either, as nothing the library reads carries it (only the app's onboarding reads it, from S3).
 - The flag is the cloud's raw `ota_upgrade`, also kept in `module.raw`.
+
+### Renaming a Water Heater and editing the Account
+
+New in 0.6.0; 0.5.1 had neither. Each sends the app's GraphQL mutation (docs/reference/apk-5.1.1.md §3.2) and returns `None`.
+
+| Task | 0.6.0 |
+|---|---|
+| rename | `await client.rename_water_heater(water_heater, name="Garage")`: the name is trimmed, and must be ASCII letters, digits, spaces, `-` or `_`, as the app's field allows. Unlike the app's Edit screen, it sends no timezone; use `set_timezone` for that. |
+| edit the profile | `await client.update_account(account, phone="3095550123")`, with `account` from `get_account()`: give only what changes (`firstname`, `lastname`, `street`, `city`, `state`, `country`, `zip_code`, `phone_country_code`, `phone`). It sends every field of the app's profile Save, the rest from `account`, and the email unchanged. |
+
+- **Checks.** Every profile field is checked as the app checks it before anything is sent, including the fields not given: names of letters and `_@!#$%^&-,` (first at most 25, last at most 30), a 10-digit phone, and a zip in the US pattern when the country is `United States`, else the Canadian one. An Account the app's form would refuse, such as one with a 7-digit phone on record, needs the field given. Anything else raises `RinnaiValidationError`.
+- **Country.** A stored `US` or `CA` is sent as `United States` or `Canada`, as the app's Save sends it.
+- **Dealers.** `update_account` refuses an Account whose `roles` include `AccountRole.DEALER`; the app saves those through its Pro screen.
+- **Dealer Monitoring** is not offered: in app 5.1.1 only the Dealer sees and answers it.
 
 ### Errors
 

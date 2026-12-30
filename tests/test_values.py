@@ -207,3 +207,79 @@ def test_a_timezone_from_the_list_is_accepted_as_a_plain_string() -> None:
 def test_a_timezone_off_the_list_raises_the_validation_error(timezone: str) -> None:
     with pytest.raises(RinnaiValidationError):
         values.checked_timezone(timezone)
+
+
+def test_a_water_heater_name_is_trimmed_and_kept_as_typed() -> None:
+    assert values.checked_water_heater_name(" Garage_2 - Main ") == "Garage_2 - Main"
+
+
+@pytest.mark.parametrize("name", ["", " \t ", "Garage.", "Gar/age", "Cafe\u0301"])
+def test_a_water_heater_name_the_app_refuses_raises(name: str) -> None:
+    with pytest.raises(RinnaiValidationError):
+        values.checked_water_heater_name(name)
+
+
+PROFILE = {
+    "email": "pat@example.com",
+    "firstname": "Pat",
+    "lastname": "Smith-Jones",
+    "street": "22 Oak Ave., Apt #4",
+    "city": "Peoria",
+    "state": "Illinois",
+    "country": "United States",
+    "zip_code": "61602",
+    "phone_country_code": "+1",
+    "phone": "3095550123",
+}
+
+
+def test_a_valid_profile_comes_back_under_the_clouds_field_names() -> None:
+    fields = values.checked_account_profile(**PROFILE)
+
+    assert fields == {
+        **{key: value for key, value in PROFILE.items() if key != "zip_code"},
+        "zip": "61602",
+    }
+
+
+@pytest.mark.parametrize(
+    ("country", "zip_code"),
+    [
+        ("United States", "61602-1234"),
+        ("UNITED STATES", "61602"),
+        ("us", "61602"),
+        ("Canada", "k1a0b1"),
+        ("Canada", "K1A 0B1"),
+        ("United Kingdom", "K1A 0B1"),  # the app checks any other country as Canada
+    ],
+)
+def test_the_zip_pattern_follows_the_country(country: str, zip_code: str) -> None:
+    fields = values.checked_account_profile(
+        **{**PROFILE, "country": country, "zip_code": zip_code}
+    )
+
+    assert fields["zip"] == zip_code
+
+
+@pytest.mark.parametrize(
+    ("country", "zip_code"),
+    [
+        ("United States", "K1A 0B1"),
+        ("Canada", "61602"),
+        ("Canada", "K1A  0B1"),
+        ("United States of America", "61602"),  # not "United States" itself
+    ],
+)
+def test_a_zip_off_the_countrys_pattern_raises(country: str, zip_code: str) -> None:
+    with pytest.raises(RinnaiValidationError):
+        values.checked_account_profile(
+            **{**PROFILE, "country": country, "zip_code": zip_code}
+        )
+
+
+def test_names_may_reach_the_apps_lengths_but_not_pass_them() -> None:
+    values.checked_account_profile(
+        **{**PROFILE, "firstname": "P" * 25, "lastname": "S" * 30}
+    )
+    with pytest.raises(RinnaiValidationError):
+        values.checked_account_profile(**{**PROFILE, "firstname": "P" * 26})

@@ -55,9 +55,9 @@ _Avoid_: OTA, upgrade
 ### People
 
 **Dealer**:
-A Rinnai installer or service company that an **Account** can let watch its **Water Heaters**.
+A Rinnai installer or service company, signed in with an **Account** of its own, that can watch other **Accounts**' **Water Heaters**.
 _Avoid_: Pro, contractor, installer
 
 **Dealer Monitoring**:
-A **Dealer**'s access to watch a **Water Heater**, which the **Account** that owns it accepts, declines or cancels.
+A **Dealer**'s access to watch a **Water Heater**, requested for it and accepted, declined or cancelled by the **Dealer**; in the app, the **Account** that owns the **Water Heater** neither sees nor answers it.
 _Avoid_: Sharing, dealer access

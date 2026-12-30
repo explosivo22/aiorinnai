@@ -74,6 +74,8 @@ DOCUMENTS = {
     "CreateDeviceSchedule": graphql.CREATE_DEVICE_SCHEDULE,
     "UpdateDeviceSchedule": graphql.UPDATE_DEVICE_SCHEDULE,
     "DeleteDeviceSchedule": graphql.DELETE_DEVICE_SCHEDULE,
+    "UpdateDevice": graphql.UPDATE_DEVICE,
+    "UpdateRinnaiUser": graphql.UPDATE_RINNAI_USER,
 }
 
 

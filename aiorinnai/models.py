@@ -182,6 +182,16 @@ class Account(_Model):
     name: str | None = None
     firstname: str | None = None
     lastname: str | None = None
+    street: str | None = None
+    city: str | None = None
+    state: str | None = None
+    zip: str | None = None
+    country: str | None = None
+    """As saved: the app's profile screen saves a country's name, such as
+    ``United States``; older records may hold a code, such as ``US``."""
+    phone_country_code: str | None = None
+    """The dialling code, as the app writes it: ``+1``."""
+    phone: str | None = None
     roles: tuple[AccountRole, ...] | None = field(
         default=None, metadata={"deserialize": _roles}
     )

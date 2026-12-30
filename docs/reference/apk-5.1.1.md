@@ -368,6 +368,27 @@ The full Amplify model set (`com.amplifyframework.datastore.generated.model`) al
 
 **[I]** The server schema probably also exposes `listDevices`, `searchDeviceShadowHistories`, `searchDeviceRecirculationHistories`, etc. They are not used by the app.
 
+### 3.2 Editing a Water Heater, the Account and Dealer Monitoring [C] (re-checked in the decompiled APK 2026-12-30)
+
+**Water Heater name** (`medusa/personal/editdevice/view/EditDeviceFragment`, `viewmodel/EditDeviceViewModel`). One screen edits the name and the timezone. Its Save:
+1. refuses an empty name: `ValidationHelper.isFieldIsEmpty`, which trims first;
+2. PATCHes the shadow with `{"timezone": Common.timezones[selectedTimeZone]}` (§4). The spinner starts on the entry that equals the shadow's `timezone` (`StringsKt.E`, `equals`), and on entry 0 when none does;
+3. on HTTP 200 only, sends `UpdateDevice` with `UpdateDeviceInput(id = Device.id, device_name = name.trim())`, every other field absent. Success is a non-null `updateDevice`.
+
+`etDeviceName` allows `valid_input_special_char_hypen_underscore` (ASCII letters and digits, space, `-`, `_`) and has no `maxLength`.
+
+**Account profile** (`common/sidemenu/view/EditUserProfileFragment`, `helper/ValidationHelper`). An Account is personal unless its `roles` hold `Dealer` (`ServiceHelper.authLogin` sets `MainActivity.isPersonal`); a Dealer's Save goes through a Salesforce registration first (`updateProProfile`). The personal Save (`btnpersonalSave` → `validateUserProfile` → `updatePersonalProfile`):
+- Reads every field trimmed (`setValues`). The form is prefilled from the Account, with null as empty, and a stored country of `CA` or `US` (`Constants.COUNTRY_CODE`) shown, and so saved, as `Canada` or `United States` (`initLayout`). `etEmail` is disabled (`setObservers`), so the email is resent unchanged. The zip is in `etProPortal`.
+- Checks, in this order: first and last name non-empty and matching `^[A-Za-z _@!#$%^&\-,]+$` (`isNameValid`); the email matching Android's `Patterns.EMAIL_ADDRESS`; street, country, state and city non-empty; the zip non-empty and, by `isZipCodeValid`, `^\d{5}(?:-\d{4})?$` when the country equals `United States` or `us` (ignoring case), else `^[A-Za-z]\d[A-Za-z] ?[0-9][A-Za-z][0-9]$`; the phone non-empty, the dialling code non-empty, then the phone exactly 10 characters, each a digit.
+- Field rules from `fragment_edit_user_profile.xml`: `etFirstName` and `etLastName` allow `valid_input_for_first_and_last_name`, at most 25 and 30 characters; `etAddress` allows `valid_input_with_special_char`; `etCity` allows `valid_input_without_special_char` (ASCII letters and digits, space); `etProPortal` (zip) at most 10; `etPhoneNumber` is `inputType="number"`, at most 10. The country is chosen in a `CountryCodePicker` (every country, `us,ca` first), the state from `assets/stateResponse.json` for that country, and the dialling code from a second picker as `+N` (`getSelectedCountryCodeWithPlus`).
+- Sends `UpdateRinnaiUser` with `UpdateRinnaiUserInput(id, email, country, city, state, street, zip, firstname, lastname, phone_country_code, phone)`, every other field absent. Success is a non-null `updateRinnaiUser` (`ServiceHelper.updateProfile`).
+
+**Dealer Monitoring is the Dealer's, not the owner's.** Every request is sent by a Dealer Account:
+- The Dealer dashboard (`common/dashboard/view/DashboardFragment.getMonitoringRequest`) lists requests with `MonitorByDealer(dealer_uuid = RinnaiUser.id)`, the signed-in Dealer's own id, and counts the `Sent` and `Accepted` ones.
+- Its Requests list (`RequestsListFragment.onRequestAccept`/`onRequestDecline`) sends `UpdateDealerMonitoring` with `UpdateDealerMonitoringInput(serial_id, dealer_uuid, user_uuid, request_state = Accepted | Declined)` from the listed item.
+- A monitored Water Heater's Pro overview (`innerProLayout`, `btnEndMonitoring`: "Are you sure you no longer want to monitor this device?") sends `request_state = Canceled` with `dealer_uuid` = the signed-in Account's id (`OverviewFragment.onPositiveBtnClicked`).
+- No screen reads `Device.monitoring` from `GetDevice` or `DeviceByUser`, and none creates a `Sent` request, so an Account that owns Water Heaters cannot see or answer Dealer Monitoring in app 5.1.1.
+
 ---
 
 ## 4. Device commands (shadow attributes) for Control-R / RWM

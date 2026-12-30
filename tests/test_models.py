@@ -337,6 +337,20 @@ def test_an_account_reads_its_record() -> None:
     assert signed_in.raw["username"] == "someone@example.com"
 
 
+def test_an_account_reads_the_profile_the_app_edits() -> None:
+    signed_in = account()
+
+    assert (
+        signed_in.street,
+        signed_in.city,
+        signed_in.state,
+        signed_in.zip,
+        signed_in.country,
+        signed_in.phone_country_code,
+        signed_in.phone,
+    ) == ("1 Main St", "Springfield", "IL", "62701", "US", "+1", "5550100")
+
+
 def test_an_unknown_role_is_unknown_and_kept_in_raw(
     caplog: pytest.LogCaptureFixture,
 ) -> None:

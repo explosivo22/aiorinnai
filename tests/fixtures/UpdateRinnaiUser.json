@@ -1,0 +1,39 @@
+{
+  "data": {
+    "updateRinnaiUser": {
+      "id": "6c1b7a2e-1f0d-4b8e-9a3c-5d2e7f8a9b0c",
+      "name": "Test Person",
+      "email": "someone@example.com",
+      "admin": false,
+      "approved": true,
+      "confirmed": true,
+      "aws_confirm": true,
+      "imported": false,
+      "country": "United States",
+      "city": "Peoria",
+      "state": "Illinois",
+      "street": "22 Oak Ave",
+      "zip": "61602-1234",
+      "company": "Test Plumbing Co",
+      "username": "someone@example.com",
+      "firstname": "Pat",
+      "lastname": "Smith-Jones",
+      "phone_country_code": "+1",
+      "phone": "3095550123",
+      "primary_contact": null,
+      "terms_accepted": true,
+      "terms_accepted_at": "2024-01-02T03:04:05.000Z",
+      "terms_email_sent_at": null,
+      "terms_token": null,
+      "roles": [
+        "EndUser"
+      ],
+      "app_version": "5.1.1",
+      "createdAt": "2020-05-06T07:08:09.000Z",
+      "updatedAt": "2026-12-30T10:00:00.000Z",
+      "devices": {
+        "nextToken": null
+      }
+    }
+  }
+}
