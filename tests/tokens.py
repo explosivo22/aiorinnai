@@ -21,6 +21,12 @@ ACCOUNT_ID = "0f3c1a2b-4d5e-6f70-8192-a3b4c5d6e7f8"
 # Mixed case, as typed at sign-in; the app looks the Account up lowercased.
 EMAIL = "Someone@Example.com"
 
+# Every token expires relative to one moment, read once at import, so two
+# tokens made in the same test match even when a second ticks over between
+# them. The suite runs in seconds, far inside the 300 s refresh margin, so the
+# drift from the real clock cannot change whether a token counts as expiring.
+NOW = int(time.time())
+
 
 def _b64url(value: bytes) -> str:
     return base64.urlsafe_b64encode(value).rstrip(b"=").decode()
@@ -50,7 +56,7 @@ def id_token(
     email: str = EMAIL,
 ) -> str:
     """An ID token for the test Account; ``name`` tells tokens apart."""
-    return jwt(exp=int(time.time()) + expires_in, sub=sub, email=email, name=name)
+    return jwt(exp=NOW + expires_in, sub=sub, email=email, name=name)
 
 
 def saved_tokens(
@@ -65,7 +71,7 @@ def saved_tokens(
         "id_token": token,
         "access_token": f"access-{name}",
         "refresh_token": f"refresh-{name}",
-        "expires_at": int(time.time()) + expires_in,
+        "expires_at": NOW + expires_in,
         "username": ACCOUNT_ID,
         "client_id": client_id,
     }
