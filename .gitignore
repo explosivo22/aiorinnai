@@ -20,3 +20,6 @@ uv.lock
 
 # Live captures from scripts/capture_fixtures.py: review before copying any out
 tests/fixtures/captured/
+
+# The official app and its decompiled source (docs/reference/README.md): never committed
+.github/apks/
