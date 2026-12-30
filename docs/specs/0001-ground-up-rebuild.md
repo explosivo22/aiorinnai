@@ -3,7 +3,7 @@
 Status: ready-for-agent
 
 - **Branch:** `rebuild`
-- **Tracked:** locally in this file. Tick user stories off here as slices land; no GitHub issues.
+- **Tracked:** locally; no GitHub issues. User stories are ticked off here as slices land. Each slice is a ticket in `0001-ground-up-rebuild/issues/`, with its reading list and, once it lands, its notes and decisions.
 - **Reference:** the official Rinnai Central Android app, 5.1.1 (build 358), is the source of truth for every endpoint, payload, allowed value and auth flow. Its decompiled findings are committed under the repo's reference docs. Vocabulary follows `GLOSSARY.md`, rules follow `CODING_STANDARDS.md`, and decisions follow `docs/adr/`.
 
 ## Problem Statement
@@ -245,134 +245,19 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 - **Local client** is built from a host. It uses the TCP console protocol on port 9798, moved from the integration and cleaned up. It parses responses into the shared models and raises the shared errors. It needs no auth.
 - **Dependencies at runtime:** aiohttp and mashumaro only.
 - **Docs that change with the code:** the migration guide for the integration maintainer, updated in every slice; the README; the agent guidance, updated in the same commit as the rewrite; and the APK findings, committed as reference.
-- **Delivery:** vertical slices on `rebuild`, test-first, one Conventional Commit each, in this order. Each slice names its user stories; stories 99, 105, 111 and 113 apply to every slice that touches them.
-  1. repo cleanup and tooling (stories 109, 110). This slice:
-     - removes IDE state, the setup.py shim, `pytest.ini` and stray build output;
-     - moves the build to hatchling and pyproject only, with the ruff, mypy, pytest and coverage settings from CODING_STANDARDS.md §13, including the banned-API table;
-     - runs CI on every push, not only on pull requests into `main`, on Python 3.12–3.14, and adds a job that builds the sdist and wheel and checks the wheel contains the typing marker;
-     - makes pre-commit run the project's own ruff and mypy as local hooks, dropping the separately pinned tool versions and the `attrs` / `types-boto3` / `--ignore-missing-imports` mypy hook;
-     - adds a `scripts/doctor` check that the development Python can run asyncio and matches the project's Python floor, so a broken interpreter shows up before any hook or test runs.
-
-     *Landed.* The old 0.5.1 files fail the strict gates, so `pyproject.toml` lists them in `LEGACY` blocks: ruff `extend-exclude`, a mypy `ignore_errors` override and coverage `omit`. Their runtime dependencies (pycognito, boto3, botocore, attrs) stay for now. **Every later slice deletes the old files it replaces, removes them from each `LEGACY` list and drops dependencies nothing uses any more, in the same commit.**
-  2. errors and transport (stories 48, 91–98)
-
-     *Landed.*
-     - The error tree is in `errors.py` and is exported. The 0.5.1 errors moved to `legacy_errors.py` and now derive from the new `RinnaiError`. The 0.5.1 constants moved to `legacy_const.py`, which frees `const.py` for the app's values.
-     - `transport.py` is the one request path. The auth slice plugs into it through its `TokenSource` protocol (`id_token`, `refresh_id_token`). `RinnaiClient` exists with its session, timeout and retry options, and has no request methods yet.
-     - Retries happen at once, with no backoff. Only timeouts and `ClientConnectionError` are retried. Any other aiohttp failure, such as a truncated body, is a connection error and is not retried. HTTP 429 raises `RinnaiRateLimitError`.
-     - The status is read from `resp.status`, never through `raise_for_status()`, whose error keeps the Authorization header in its `repr` (CODING_STANDARDS.md §8.4.3).
-     - A 401 or 403 means "sign in again" only for a request that sent the Account's token. Without one, as on AppSync, it is a `RinnaiApiError`, because reauth cannot fix it.
-     - The user agent reads `aiorinnai.__version__` at request time, so it never drifts from the release.
-     - Moving the 0.5.1 errors breaks `from aiorinnai.errors import RequestError` and similar imports, which the integration uses. MIGRATION.md and the changelog say so. The names are still exported from `aiorinnai`.
-     - **Open for slice 3:** the transport raises on any 4xx without reading the body. Cognito reports every failure as HTTP 400 with its code in `__type`, so the auth slice must extend this path, for example with a hook that maps an error body, rather than add a second one.
-     - aioresponses 0.7.9, the latest release, cannot build responses on aiohttp 3.14. The `mock` fixture in `tests/conftest.py` works around it.
-     - **Settled in slice 6:** retrying a timeout can repeat a mutation the cloud already applied. That is harmless for shadow commands, which set state. `CreateDeviceSchedule` keeps the retry: like the app, the library sends an id it made, so a repeat cannot create a second **Recirculation Schedule**. The cost: if the first attempt did land, the repeat should be refused (unverified), and the call raises `RinnaiApiError` although the schedule exists.
-  3. auth (stories 1–19, 99)
-
-     *Landed.*
-     - `srp.py` holds the SRP maths and the secret hash, with no I/O. Its known answers were computed once with pycognito's independent implementation and are literals in the tests. One deliberate difference from pycognito: `SALT` is padded as a number, as the app's AWS Android SDK pads it (apk-5.1.1.md §1.5), so a salt with leading zero bytes signs as the app's does. Challenge values must be plain hex, and nothing from them reaches an error or its chain. The app's `u == 0` abort is left out: it needs a SHA-256 of 0. `auth.py` holds `Tokens`, the Cognito error mapping, JWT claims, and `Auth`, the transport's `TokenSource`.
-     - The transport takes an `error_body` hook that maps an error response by its body before the status mapping applies, as slice 2 left open. Cognito answers with `Content-Type: application/x-amz-json-1.1`, set over `json=`'s default (checked against a real aiohttp 3.14 server).
-     - `TokenSource.refresh_id_token` now takes the ID token the cloud rejected and refreshes only while it is still current, so concurrent 401s share one refresh.
-     - `Tokens` is a JSON-serialisable `TypedDict`: `id_token`, `access_token`, `refresh_token`, `expires_at` (the ID token's `exp`), `username` (the challenge's `USERNAME`, which the refresh's secret hash needs) and `client_id`. Saved tokens are checked on construction. Empty ID and access tokens with `expires_at` 0 are allowed, so 0.5.1 entries, which kept no ID token, can be migrated; the first request refreshes them. MIGRATION.md shows how.
-     - The callback fires once per new token set, never for restored tokens, holding the refresh lock so callbacks run in issue order and a slow one cannot save an older set last; an exception from it is logged (§8.6). `account_id` is the ID token's `sub`.
-     - Restored tokens take their expiry from the ID token's `exp`; `expires_at` counts only when there is no ID token (0.5.1 entries). An ID token that is not a JWT with `exp` is a validation error.
-     - The challenge's `USERNAME` is required, not defaulted to the email: it is stored and signs every refresh.
-     - Cognito's message stays out of errors, which name only the code, since a message can repeat what was sent. It is read for one case: `NotAuthorizedException` with "Password attempts exceeded" is throttling, so it raises `RinnaiRateLimitError` (story 16), as the app tells it apart by its text.
-     - Left for later: bundling the transport's per-request options into one value, should another option arrive.
-     - No public method sends an authorized request yet, so refresh, single-flight and 401-retry are tested on `Auth` with the real `Transport`. Move or repeat them at the public API with the first request method (slice 4).
-     - `api.py`, the 0.5.1 login, stays: `device.py` and `user.py` still send their requests through it. It goes with them in slices 4 and 5, and pycognito, boto3, botocore and attrs go with it.
-     - `random_bytes`, the SRP random source for tests, is a public constructor option, as the Testing Decisions ask.
-  4. reads and models
-
-     Stories: 27–47, plus the public-API tests that slices 2 and 3 left for the first request method (6, 8, 9, 12, 17, 91–95, 97).
-
-     *Landed.*
-     - `graphql.py` holds `GetUserByEmail`, `DeviceByUser` and `GetDevice` as the app sends them, without `st_accesstoken`, `st_refreshtoken`, `callbackurl_oauthtoken` and `callbackurl_statecallback`; tests/test_graphql.py is the drift test. Variables are the app's: `{email: lowercased, limit: 10}`, `{user_uuid: Account.id}`, `{id}`.
-     - `get_account` looks the Account up by the ID token's `email` claim, so it works from restored tokens and goes through the refresh path. That makes it, and the Module read, the public-API home of the refresh, single-flight, 401-retry and old-client tests (tests/test_client_requests.py).
-     - `get_water_heater` and `get_water_heaters` add the app's `GET /old/shadow/serial/{id}` with the ID token (apk-5.1.1.md §2.2) as `WaterHeater.module`, the only source of online status and the Module model (stories 44, 45). `get_water_heaters` reads every heater with `GetDevice`, not from the `DeviceByUser` items, because `DeviceByUser` selects no `m03`, `m14`, `m15`, `m17` or `m21`: a poll costs 2 + 2N requests. The per-heater reads run in a `TaskGroup`, and its first library error is raised alone, outside the `except`, so it keeps its own cause. Should a task raise anything else, that is a bug, and it is raised alone in place of the group.
-     - Paging follows `nextToken` to the end and raises `RinnaiApiError` on a token it has seen, which would page forever (§5.2.8).
-     - `models.py`: values are read strictly through one base class's mashumaro strategy. A number may be a JSON number or a string of digits (the app's Apollo types are `String`), but `"12.5"`, `1.7`, `"yes"` for a boolean, or `5` for a string raise `RinnaiApiError`. mashumaro's defaults would truncate or coerce them silently. The fields the stories need are modelled, plus a few state fields the next slices use (`timezone`, `schedule_enabled`, `ota_upgrade`); everything else stays in `raw`. `info` and `shadow` are `None` when the cloud sends null; `id` and `thing_name` are required and must not be empty. `roles` must be a list of names: mashumaro's own handling would split a string into characters and make any item a role. An unknown role is logged once per value.
-     - The 0.5.1 read path is gone: `user.py`, `api.user`, `Device.get_info`, the old read queries, and the read `TypedDict`s with their exports. mashumaro is a dependency.
-     - **Open for the live tests:** two facts are unverified. That the ID token carries `email` (Cognito's default for this pool, not seen in the APK). That `info` values are strings of digits and never empty (an empty string raises today).
-     - A Module read answered with any HTTP error status means offline, as in the app (apk-5.1.1.md §2.2: "Any non-200 status means not connected"); the maintainer chose this after review. A 401 first gets its one refresh and retry, and a refresh Cognito refuses still raises. A timeout or network failure carries no status and still raises `RinnaiConnectionError`, and a 200 the library cannot read still raises `RinnaiApiError`. The offline `ModuleStatus` has an empty `raw` and no `module_model`, so `module.model` reads `CONTROL_R`, as the app shows it. The transport's `error_body` hook does the mapping, so the one request path stays one.
-     - Review: an empty Water Heater id is a validation error before any I/O, and the id is escaped in the Module path and kept out of error messages (§10.2). CODING_STANDARDS.md §10.4 now matches the GraphQL documents decision (§1.6).
-     - **Left for later:** the transport sends no `operationName`, which Apollo adds to the body. The README still describes 0.5.1 and must list `SENSITIVE_KEYS` (§6.3.2); both are slice 12.
-  5. temperature, Recirculation, Vacation Mode, on/off, Maintenance Retrieval and timezone commands
-
-     Stories: 49–58, 67–71, 100, and 107 once `api.py` goes.
-
-     Read: apk-5.1.1.md §4 and §2.2; this spec's **Command payloads** and **Allowed values** (Implementation Decisions); CODING_STANDARDS.md §5.2.7 and §12.12.
-
-     *Landed.*
-     - `values.py` holds the app's tables: the temperature wheel, its 98–140 defaults, both duration tables and the 12 POSIX timezones (`Timezone`, a `StrEnum`), plus the checks. A check returns the table's own value, so `120.0` sends `120`, and anything else raises `RinnaiValidationError`; nothing is rounded. Celsius is accepted only as the app shows an option, `Math.round((F - 32) * 5 / 9)`, computed in integers. Every wheel value shows as a different Celsius value and none lands on a half, so each accepted Celsius value names exactly one °F option.
-     - `WaterHeater.temperature_options` filters the wheel by the shadow's limits, each defaulting on its own when null, and `recirculation_duration_options` follows `module.model`. While the Module is offline that is Control-R, as in the app.
-     - The client sends every command through one `_set_shadow`: `PATCH {SHADOW_API_URL}/thing/{thing_name}/shadow` on the one request path, with the thing name escaped. Any status below 400 is success and its body is ignored; the app treats any non-200 as failure, but the one request path does not tell 2xx and 3xx apart. The body goes as `json=`, so aiohttp adds `Content-Type: application/json`; the app sends none. Neither difference is known to matter, and the live tests should confirm that. A 401 gets its one refresh and resend; a 403 raises `RinnaiAuthenticationError`, as for any request that carries the Account's token.
-     - `start_recirculation(duration=...)` sends the app's duration command and then its start command. If the first fails, the second is not sent. Vacation Mode on sends `{"schedule_holiday": true}` alone (TimerFragment), as this spec's **Command payloads** says, not ScheduleFragment's variant, which also stops Recirculation.
-     - The 0.5.1 `API`, `Device`, `APIResponse`, its `TemperatureUnit` and its errors are gone, and so are `legacy_const.py`, `legacy_errors.py`, `types.py`, `tests/test_base.py` and every `LEGACY` list. Nothing raised the 0.5.1 errors any more. pycognito, boto3, botocore and attrs are no longer dependencies. `tests/test_integration_imports.py` records the integration's new breaks.
-     - Limits that leave no wheel value, such as a minimum above the maximum or limits in Celsius, offer the whole 98–185 wheel, as `updateTempWheelRange` does. The app's `TemperatureLimitsHelper` plays no part in the Control-R wheel (re-checked in the decompiled APK; apk-5.1.1.md §4). A limit the library cannot parse raises `RinnaiApiError`, as in slice 4 (story 47); there the app falls back to its default.
-     - CODING_STANDARDS.md §5.2.6 now says how the allowed values and the Celsius argument fit "no interpretation of data".
-     - **Left for later:** the README still documents the 0.5.1 `API`, against §15.4 (slice 12). The live tests and the smoke script that prove on/off and the new host are also slice 12.
-  6. Recirculation Schedules
-
-     Stories: 59–66, and 29 for schedule pages.
-
-     Read: apk-5.1.1.md §4.1, the schedule mutations in §3, and §3.1; the slice 2 open note on retrying a create.
-
-     *Landed.*
-     - The decompiled app corrected apk-5.1.1.md §4.1, which is rewritten. Create and edit PATCH the shadow **first** and send the mutation only once that is accepted, so the library does the same. Toggle and delete send their mutation alone. The app makes the schedule's id, a random UUID, and the library does too. An edit sends every field but `active`.
-     - `values.py` holds the encoding (`Weekday`, `TimeWindow`, `encode_days`/`decode_days`, `encode_window`/`decode_window`), the app's checks (`checked_schedule`) and its window test (`runs_at`). Days are written Sunday first, the picker's order on a US phone. Times are read in `HH:mm` and in the older `hh:mm a` the app still reads, and written in `HH:mm`. A day whose number does not match its abbreviation is refused, though the app reads only the abbreviation.
-     - `days` and `times` must each be a list of exactly one string, as the app writes and reads them. A schedule with more windows is one the app never made, so it raises `RinnaiApiError` rather than being guessed at.
-     - Schedules are a field of the snapshot, `WaterHeater.schedule` (the cloud's name), parsed strictly with the rest of the Water Heater. A schedule the library cannot read fails the whole read (story 47). `None` when the cloud sends a null connection.
-     - The client methods are `create_recirculation_schedule`, `update_recirculation_schedule`, `set_recirculation_schedule_active` and `delete_recirculation_schedule`. Create and update take `now`, the clock the window test and `schedule_date` use. It defaults to this machine's local time, as the app uses the phone's. MIGRATION.md tells the integration to pass Home Assistant's time.
-     - The window test works to the minute, with both ends included. The app compares instants whose seconds come from whenever its calendars were made, which cannot be reproduced.
-     - Fixed in passing: the command tests minted the expected ID token again for each check, so a second boundary between mint and check made them fail now and then. They now share one token set.
-     - **Open for the live tests:** that AppSync refuses a repeated create id, and that an edit without `active` keeps it.
-     - Review: the checks now match the app's screen. A name may hold only the characters its field allows (`valid_input_with_special_char`, one line). On an RWM200 the time pickers step by 15 minutes, so times must fall on a quarter hour there; `WaterHeater.recirculation_schedule_minute_step` publishes the step, following `module.model` as the duration options do. An update whose schedule names another Water Heater is a validation error, since it would move the schedule.
-     - Review: the app's edit screen checks "now inside the window" against the moment the screen opened rather than the stored start, unless the user picks the start again (`initView`), so an edit can start Recirculation before the window opens. The library checks the real window for edits too, as it does for creates. apk-5.1.1.md §4.1 records the difference.
-     - Review: create, update and set-active return the saved schedule; see **Methods take Water Heater snapshots**. CODING_STANDARDS.md §4.3.2, §6.4.2 and §7.3.1 now say so. Public parameters say `recirculation_schedule`, as the glossary avoids a bare "schedule"; `WaterHeater.schedule` keeps the cloud's name.
-     - Not done: `{}` days still read as none. The app's list shows such a schedule with no days rather than failing, so refusing it would fail a read the app manages.
-  7. Alerts
-
-     Stories: 72–77.
-
-     Read: apk-5.1.1.md §6.1, §6.2, §5.4, and `ErrorByDate` and `ListErrorCodess` in §3.
-
-     *Landed.*
-     - `alerts.py` is the Alert catalogue: `Alert` (`kind`, `code`, `description`), `AlertKind`, and the two tables, generated from the decompiled `Common.allAlertDescription` and `board_error_codes.json` and checked against apk-5.1.1.md §6.1 and §6.2. A code is matched as the app matches it: trimmed, otherwise exact, so `"02"` is not `"2"`. The Control-R table comes first, as the app's Alert History reads it. The board table then explains the codes it lacks: the app shows board messages only on its Pro screen, for codes read over Bluetooth and rewritten first (apk-5.1.1.md §6.2), so using them for cloud codes is this spec's choice (story 75), not the app's. 33 codes are in both tables, 24 with different text; the Control-R text wins.
-     - `get_alert_history(water_heater_id)` sends `ErrorByDate` with `{serial_id, sortDirection: "DESC"}`, as `AlertDetailFragment` does, and returns `AlertHistoryEntry`s in the cloud's order. It takes the id, as only the id is needed. An unknown id gives an empty history, not `RinnaiNotFoundError` (§7.3.4): the app sends no `GetDevice` first, and `ErrorByDate` answers an unknown id as it answers a Water Heater with no Alerts (unverified), so the library cannot tell them apart without an extra request. It reads one page by default, as the app does, so a poll costs one request; `max_pages` reads more, and `None` the whole history. The maintainer chose this over following every page, as story 29 does for lists, because a long history would cost a request per page on every poll, and recent Alerts are what story 72 asks for. A `max_pages` below 1 is a validation error before any I/O.
-     - `AlertHistoryEntry` requires `id`, `serial_id` and `updatedAt`, the fields the app's Apollo item declares non-null. `alert` is read as `ErrorHistoryAdapter` reads it: the error code if it is not null, else the warning code, trimmed. The app checks for null only, so a blank error code is an error `Alert` with an empty code, even beside a warning; review found a first draft that counted a blank code as none, against §5.2 rule 9. An entry with both codes null is kept with `alert` None, as the app lists it ("N/A"). The readings at the time of the Alert (`m01`, `m02`, `m04`, `m08`, `operation_hours`) stay in `raw`.
-     - `WaterHeaterInfo.alerts` is the current error, then the current warning, from `info.error_code` and `info.warning_code`. No screen of the app reads those two fields (apk-5.1.1.md §6.1), so there is no app reading to follow, and blank meaning none is the library's. **Open for the live tests:** what the cloud sends for no fault, and whether history codes come blank or null.
-     - `ListErrorCodess` is not sent. The Alert screen sends it to fill a cache when that is empty, but only the dealer dashboard's alerts read the cache (`AlertsListFragment`, `MonitorByDealer`), which is out of scope. The Control-R screens describe codes from the static table.
-  8. Firmware Update
-
-     Stories: 78–81.
-
-     Read: apk-5.1.1.md §2.4, §2.2 (the `ota-update/latest` POST, which installs rather than reads; see below) and §1.4.
-
-     *Landed.*
-     - The decompiled app corrected apk-5.1.1.md §2.2 and §2.4. No user of app 5.1.1 can start the cloud Firmware Update (`POST /v1/device/{id}/firmware`) from a Water Heater's screen: `btnUpdateDeviceFirmware`, the only way to `ServiceHelper.updateOtaFirmware`, is `gone` in its layout and set GONE in every branch of `OverviewFragment`. The `ota-update/latest` POST that this slice's reading list called the latest-OTA read installs firmware rather than checking for it, and only onboarding sends it, when it has no serial for the Module; with one, onboarding uploads firmware over the Module's access point instead. For an onboarded Module, the app learns of an update from the Module read alone; only onboarding reads the newest version, from S3 with credentials the library does not use.
-     - **Decision (maintainer, 2026-12-29): status only.** `ModuleStatus.firmware_update_available` is True when an RWM200 reports `ota_upgrade`, as `OverviewFragment.checkFirmwareUpdateStatus` sets `doUpgrade`; it ignores `connected`, as the app does, and is False after a refused read. It stays True while an update installs, as the app polls until `ota_upgrade` clears. With `module.module_firmware_version` this covers story 78; story 79 needs nothing new, since every Water Heater read sends the Module read again. Stories 80 and 81 are deferred, with no method that installs firmware, because app 5.1.1 hides the button that starts one. Recheck the button on the next app version.
-     - Not offered: the latest version's number, which neither request returns.
-  9. Water Heater, Account and Dealer management
-
-     Stories: 82–85.
-
-     Read: apk-5.1.1.md §3 (`UpdateDevice`, `UpdateRinnaiUser`, `UpdateDealerMonitoring`, `MonitorByDealer`) and §3.1.
-  10. account flows
-
-     Stories: 20–26.
-
-     Read: apk-5.1.1.md §1.2, §1.5 and `CreateRinnaiUser` in §3; ADR 0001 (`docs/adr/0001-in-house-async-cognito-srp.md`).
-  11. local client
-
-     Stories: 86–90.
-
-     Read: the integration's `custom_components/rinnai/local.py`; CODING_STANDARDS.md §8.7 and §12.5.
-  12. docs, smoke script and agent guidance
-
-     Stories: 101–104, 106, 108, 112.
-
-     Read: CODING_STANDARDS.md §6.3.2, §9.6 and §12.11; MIGRATION.md.
+- **Delivery:** vertical slices on `rebuild`, test-first, one Conventional Commit each, in this order. Each slice names its user stories; stories 99, 105, 111 and 113 apply to every slice that touches them. Read the slice's ticket before starting it, and record what landed there.
+  1. repo cleanup and tooling (stories 109, 110): landed. [Ticket](0001-ground-up-rebuild/issues/01-repo-cleanup-and-tooling.md).
+  2. errors and transport (stories 48, 91–98): landed. [Ticket](0001-ground-up-rebuild/issues/02-errors-and-transport.md).
+  3. auth (stories 1–19, 99): landed. [Ticket](0001-ground-up-rebuild/issues/03-auth.md).
+  4. reads and models (stories 27–47, plus the public-API tests that slices 2 and 3 left for the first request method (6, 8, 9, 12, 17, 91–95, 97)): landed. [Ticket](0001-ground-up-rebuild/issues/04-reads-and-models.md).
+  5. temperature, Recirculation, Vacation Mode, on/off, Maintenance Retrieval and timezone commands (stories 49–58, 67–71, 100, and 107 once `api.py` goes): landed. [Ticket](0001-ground-up-rebuild/issues/05-temperature-recirculation-vacation-mode-on-off.md).
+  6. Recirculation Schedules (stories 59–66, and 29 for schedule pages): landed. [Ticket](0001-ground-up-rebuild/issues/06-recirculation-schedules.md).
+  7. Alerts (stories 72–77): landed. [Ticket](0001-ground-up-rebuild/issues/07-alerts.md).
+  8. Firmware Update (stories 78–81): landed. [Ticket](0001-ground-up-rebuild/issues/08-firmware-update.md).
+  9. Water Heater, Account and Dealer management (stories 82–85). [Ticket](0001-ground-up-rebuild/issues/09-water-heater-account-and-dealer-management.md).
+  10. account flows (stories 20–26). [Ticket](0001-ground-up-rebuild/issues/10-account-flows.md).
+  11. local client (stories 86–90). [Ticket](0001-ground-up-rebuild/issues/11-local-client.md).
+  12. docs, smoke script and agent guidance (stories 101–104, 106, 108, 112). [Ticket](0001-ground-up-rebuild/issues/12-docs-smoke-script-and-agent-guidance.md).
 
 ## Testing Decisions
 
