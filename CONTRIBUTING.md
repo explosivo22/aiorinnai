@@ -114,7 +114,7 @@ test(user): add tests for get_info method
 3. Add or update tests as needed
 4. Ensure all tests pass and code quality checks succeed
 5. Update documentation if necessary
-6. If library users can see the change, add a line under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) (see CODING_STANDARDS.md §15.3)
+6. If library users can see the change, add a line under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) (see CODING_STANDARDS.md §15.3). The commit-msg hook refuses a `feat` or `fix` that changes `aiorinnai/` without one; a fix users cannot see says `Changelog: none` in its body
 7. Submit a pull request with a clear description of changes
 
 ### Releasing

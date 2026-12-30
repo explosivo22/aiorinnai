@@ -7,6 +7,10 @@
 # scope list, and a description that does not end in a period. Warns, without
 # failing, on a subject over 50 characters, which they only suggest. Merge,
 # revert and fixup/squash/amend subjects that git writes itself are let through.
+#
+# A feat or fix commit that stages a change under aiorinnai/ must also stage
+# CHANGELOG.md, which CONTRIBUTING.md asks for on any change library users
+# can see. A fix they cannot see says so with a "Changelog: none" line.
 set -u
 
 [ $# -eq 1 ] || {
@@ -44,6 +48,17 @@ fi
 
 case $subject in
     *.) fail "the description must not end with a period" ;;
+esac
+
+case $subject in
+    feat* | fix*)
+        staged=$(git diff --cached --name-only 2>/dev/null)
+        if printf '%s\n' "$staged" | grep -q '^aiorinnai/' &&
+            ! printf '%s\n' "$staged" | grep -qx 'CHANGELOG.md' &&
+            ! grep -qx 'Changelog: none' "$1"; then
+            fail "a feat or fix that changes aiorinnai/ must add a line to CHANGELOG.md; write 'Changelog: none' in the body if users cannot see it"
+        fi
+        ;;
 esac
 
 length=$(printf '%s' "$subject" | wc -m)
