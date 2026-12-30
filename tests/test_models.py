@@ -393,7 +393,8 @@ def leaves(value: object) -> list[object]:
 
 
 @pytest.mark.parametrize(
-    "name", ["GetUserByEmail", "DeviceByUser", "GetDevice", "shadow_serial"]
+    "name",
+    ["GetUserByEmail", "DeviceByUser", "GetDevice", "ErrorByDate", "shadow_serial"],
 )
 def test_redacting_the_sensitive_keys_leaves_no_personal_data(name: str) -> None:
     response = fixture(name)
@@ -406,7 +407,12 @@ def test_redacting_the_sensitive_keys_leaves_no_personal_data(name: str) -> None
 
 def test_every_sensitive_key_is_a_field_the_cloud_sends() -> None:
     """Guards the list against typos: each key must name a selected field."""
-    documents = (graphql.GET_USER_BY_EMAIL, graphql.DEVICE_BY_USER, graphql.GET_DEVICE)
+    documents = (
+        graphql.GET_USER_BY_EMAIL,
+        graphql.DEVICE_BY_USER,
+        graphql.GET_DEVICE,
+        graphql.ERROR_BY_DATE,
+    )
     fields = set(" ".join(documents).split()) | set(fixture("shadow_serial"))
 
     assert fields >= SENSITIVE_KEYS

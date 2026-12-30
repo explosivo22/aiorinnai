@@ -14,6 +14,18 @@ Read this before making any change. Append new entries at the top (newest first)
 
 ## Entries
 
+### 2026-12-29 — A new query's personal field missed SENSITIVE_KEYS
+- **What went wrong:** Slice 7 added `ErrorByDate`, whose items carry `user_id` (the Account's id), and its fixture, but not to the redaction guards in `tests/test_models.py`. So `SENSITIVE_KEYS` lacked `user_id` and every check passed. The standards review caught it.
+- **Root cause:** The guards list their fixtures and documents by hand, and adding a document did not prompt adding it there.
+- **Rule next time:** CODING_STANDARDS.md §10.4: with each new GraphQL document, add its fixture and document to both redaction tests in `tests/test_models.py`, and watch them go red before extending `SENSITIVE_KEYS`.
+- **Files:** `aiorinnai/models.py`, `tests/test_models.py`
+
+### 2026-12-29 — Read blank Alert codes differently from the app
+- **What went wrong:** Slice 7's first draft counted a blank `error_code` in Alert History as no code, so a warning beside it won. `ErrorHistoryAdapter` checks for null only, so in the app the blank error wins. It was documented, but a documented deviation still breaks rule 9, and both reviews flagged it.
+- **Root cause:** Chose what looked more sensible over what the app does, on data no capture has shown.
+- **Rule next time:** CODING_STANDARDS.md §5.2 rule 9: where the app's reading is known, follow it even when it looks odd. Raise a deviation with the maintainer instead of landing it.
+- **Files:** `aiorinnai/models.py`, `tests/test_alert_models.py`
+
 ### 2026-12-29 — Read the Timer screen as the schedule screen
 - **What went wrong:** Checking slice 6 against the APK, I first read `CreateTimerFragment` as the Recirculation Schedule screen. Its edit sends `active: false` and it saves all seven days, so it looked as if the library was wrong. The Schedule tab (`CreateScheduleFragment`) is the screen the feature follows, and the library matches it.
 - **Root cause:** Took the first class whose save path sent the right mutation, without checking which tab opens it.

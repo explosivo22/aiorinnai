@@ -106,6 +106,7 @@ SENSITIVE_KEYS: Final = frozenset(
         "sessionIdentifier",
         "thingName",
         "thing_name",
+        "user_id",
         "user_uuid",
         # The home network.
         "ap_mac_addr",
@@ -363,17 +364,18 @@ class AlertHistoryEntry(_Model):
 
     @property
     def alert(self) -> Alert | None:
-        """The Alert this entry records, or None when it carries no code.
+        """The Alert this entry records, or None when both codes are null.
 
-        Read as ``ErrorHistoryAdapter`` reads it: the error code if there is
-        one, else the warning code, trimmed. The app takes any non-null
-        error code, so a blank one hides a warning there; here a blank code
-        counts as none, and the app lists a codeless entry as "N/A".
+        Read as ``ErrorHistoryAdapter`` reads it: the error code if it is not
+        null, else the warning code, trimmed as the app trims it to look it
+        up. The app checks for null only, so a blank error code is an error
+        with an empty code, even beside a warning; the app lists an entry
+        with neither code as "N/A".
         """
-        if code := _alert_code(self.error_code):
-            return Alert(kind=AlertKind.ERROR, code=code)
-        if code := _alert_code(self.warning_code):
-            return Alert(kind=AlertKind.WARNING, code=code)
+        if self.error_code is not None:
+            return Alert(kind=AlertKind.ERROR, code=self.error_code.strip())
+        if self.warning_code is not None:
+            return Alert(kind=AlertKind.WARNING, code=self.warning_code.strip())
         return None
 
 

@@ -1,10 +1,13 @@
-"""The Alert catalogue: what each Alert code means, as the app says it.
+"""The Alert catalogue: what each Alert code means, in the app's words.
 
-Two tables, both copied from APK 5.1.1 (docs/reference/apk-5.1.1.md §6):
-the descriptions the app's Control-R screens show (``Common.allAlertDescription``,
-read by ``ErrorHistoryAdapter`` and ``AlertDetailFragment``), and the board
-error codes of its Pro screens (``assets/board_error_codes.json``), so a code
-the cloud reports is explained wherever the app explains it.
+Two tables, both copied from APK 5.1.1 (docs/reference/apk-5.1.1.md §6).
+The first is the descriptions the app's Alert History shows
+(``Common.allAlertDescription``, read by ``ErrorHistoryAdapter`` and
+``AlertDetailFragment``). The second is the board error codes
+(``assets/board_error_codes.json``), which the app shows only on its Pro
+screen, for codes read from the board over Bluetooth, never for a cloud
+code. Using them for cloud codes the first table lacks is the spec's choice
+(story 75), so that more codes are explained.
 """
 
 from __future__ import annotations
@@ -174,11 +177,11 @@ which the app's Pro screen shows (``ProductInformationFragment``)."""
 
 
 def _describe(code: str) -> str | None:
-    """Return what an Alert code means, or None for a code the app cannot explain.
+    """Return what an Alert code means, or None for a code neither table holds.
 
     The Control-R table first, as the app's Alert History reads it; then the
-    board table, for codes only the Pro screens explain. The code is matched
-    exactly, as in the app: ``"2"`` is not ``"02"``.
+    board table's message. The code is matched exactly, as the Alert History
+    matches it: ``"2"`` is not ``"02"``.
     """
     return _CONTROL_R.get(code) or _BOARD.get(code)
 
@@ -202,5 +205,9 @@ class Alert:
 
     @property
     def description(self) -> str | None:
-        """What the code means, as the app says it; None if it cannot explain it."""
+        """What the code means, in the app's words; None if neither table has it.
+
+        The app's Alert History text where it has one, else the message of
+        the app's board error code (see the module docstring).
+        """
         return _describe(self.code)

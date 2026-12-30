@@ -170,15 +170,15 @@ New in 0.6.0; 0.5.1 had none beyond the raw `error_code`. Codes and descriptions
 
 | Task | 0.6.0 |
 |---|---|
-| current faults | `water_heater.info.alerts`: a tuple of `Alert`, the error first, then the warning; empty when both codes are null or blank. Read with the Water Heater, so no extra request. |
+| current Alerts | `water_heater.info.alerts`: a tuple of `Alert`, the error first, then the warning; empty when both codes are null or blank. Read with the Water Heater, so no extra request. |
 | Alert History | `await client.get_alert_history(water_heater.id)`: a `list[AlertHistoryEntry]`, newest first, every page followed. It sends the app's `ErrorByDate` once per page. |
-| an entry | `entry.alert` (an `Alert`, or `None` for an entry that carries no code, which the app lists as "N/A"), `entry.created_at` (the history's order) and `entry.updated_at` (the time the app shows), ISO 8601 strings in UTC; `entry.raw` for the rest |
-| what a code means | `alert.description`: the app's text, from its Control-R table, else its board error codes; `None` for a code neither knows, with `alert.code` kept. `alert.kind` is `AlertKind.ERROR` or `AlertKind.WARNING`. |
+| an entry | `entry.alert` (an `Alert`, or `None` when both codes are null, which the app lists as "N/A"; as in the app, a blank error code is an error with an empty `code`, even beside a warning), `entry.created_at` (the history's order) and `entry.updated_at` (the time the app shows), strings as the cloud sends them (ISO 8601 in UTC, unverified); `entry.raw` for the rest |
+| what a code means | `alert.description`: the app's Alert History text, else the message of the app's matching board error code (which the app itself shows only on its Pro screen); `None` for a code neither knows, with `alert.code` kept. `alert.kind` is `AlertKind.ERROR` or `AlertKind.WARNING`. |
 
 - **Replace the integration's code table.** Drop `ERROR_CODE_DESCRIPTIONS` and its normalising: the library matches codes as the app does, trimmed but otherwise exact, so `"02"` is not `"2"`. A sensor's state can be `alert.code`, and its attribute `alert.description`.
 - **Unverified:** that a blank current code means none (the app never reads the current codes; the fixtures send `""`). The live tests should confirm it.
 - **Polling.** Alert History is not part of `get_water_heaters`; read it less often than the state, such as when `info.alerts` changes.
-- Errors map as for reads; an empty `water_heater_id` raises `RinnaiValidationError` before anything is sent. An unknown id gives an empty history, as the cloud sends one.
+- Errors map as for reads; an empty `water_heater_id` raises `RinnaiValidationError` before anything is sent. An unknown id gives an empty history, not `RinnaiNotFoundError`: the cloud is expected to answer it as it answers a heater with no Alerts (unverified).
 
 ### Errors
 

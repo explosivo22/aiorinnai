@@ -102,15 +102,22 @@ def test_an_entry_with_both_codes_is_its_error_as_in_the_app() -> None:
     )
 
 
-def test_a_blank_error_code_gives_way_to_the_warning() -> None:
-    assert entry(error_code=" ", warning_code="55").alert == Alert(
-        kind=AlertKind.WARNING, code="55"
+def test_a_blank_error_code_still_wins_over_a_warning_as_in_the_app() -> None:
+    """``ErrorHistoryAdapter`` checks for null only, then trims to look up."""
+    blank = entry(error_code=" ", warning_code="55").alert
+
+    assert blank == Alert(kind=AlertKind.ERROR, code="")
+    assert blank.description is None
+
+
+def test_a_blank_warning_code_is_a_warning_with_no_code() -> None:
+    assert entry(error_code=None, warning_code="").alert == Alert(
+        kind=AlertKind.WARNING, code=""
     )
 
 
-@pytest.mark.parametrize("blank", [None, "", "  "])
-def test_an_entry_with_no_code_is_kept_with_no_alert(blank: str | None) -> None:
-    assert entry(error_code=blank, warning_code=blank).alert is None
+def test_an_entry_with_no_code_is_kept_with_no_alert() -> None:
+    assert entry(error_code=None, warning_code=None).alert is None
 
 
 def test_an_entry_code_is_trimmed_as_the_app_trims_it() -> None:
