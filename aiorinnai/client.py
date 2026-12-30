@@ -280,32 +280,42 @@ class RinnaiClient:
         status = await self._module_status(water_heater_id)
         return parse(WaterHeater, {**record, "module": status}, "a Water Heater")
 
-    async def get_alert_history(self, water_heater_id: str) -> list[AlertHistoryEntry]:
+    async def get_alert_history(
+        self, water_heater_id: str, *, max_pages: int | None = 1
+    ) -> list[AlertHistoryEntry]:
         """Fetch a Water Heater's Alert History, newest first, as the app does.
 
         Sends the app's ``ErrorByDate`` with the Water Heater's id, sorted
-        newest first (``AlertDetailFragment``), and follows every page, so no
-        entry goes missing. Each entry's `AlertHistoryEntry.alert` says what
-        it records; an entry with no code is kept, as the app lists it.
+        newest first (``AlertDetailFragment``). By default it reads one page,
+        as the app does, so a poll costs one request; older entries on later
+        pages are then left out. Each entry's `AlertHistoryEntry.alert` says
+        what it records; an entry with no code is kept, as the app lists it.
 
         Args:
             water_heater_id: The Water Heater's ``id``, as `WaterHeater.id`
                 gives it.
+            max_pages: The most pages to read, one request each; None to read
+                the whole history.
 
         Raises:
-            RinnaiValidationError: ``water_heater_id`` is empty; nothing was
-                sent.
+            RinnaiValidationError: ``water_heater_id`` is empty, or
+                ``max_pages`` is below 1; nothing was sent.
             RinnaiConnectionError: The Rinnai cloud could not be reached.
             RinnaiApiError: The cloud sent GraphQL errors or a response the
                 library cannot read.
         """
         if not water_heater_id:
             raise RinnaiValidationError("A Water Heater id is needed")
+        if max_pages is not None and max_pages < 1:
+            raise RinnaiValidationError(
+                f"max_pages must be at least 1, or None, not {max_pages}"
+            )
         entries = await self._items(
             ERROR_BY_DATE,
             {"serial_id": water_heater_id, "sortDirection": "DESC"},
             "errorByDate",
             "Alerts",
+            max_pages=max_pages,
         )
         return [parse(AlertHistoryEntry, entry, "an Alert") for entry in entries]
 
@@ -747,11 +757,13 @@ class RinnaiClient:
         variables: Mapping[str, object],
         connection: str,
         what: str,
+        *,
+        max_pages: int | None = None,
     ) -> list[JSONObject]:
         """Run a paged query and return the items of every page.
 
         Follows ``nextToken`` until the cloud sends none, as the app's lists
-        do (story 29).
+        do (story 29), or until ``max_pages`` pages are read.
 
         Raises:
             RinnaiConnectionError: As for `Transport.graphql`.
@@ -762,8 +774,10 @@ class RinnaiClient:
         items: list[JSONObject] = []
         page_variables = dict(variables)
         seen: set[str] = set()
+        pages_read = 0
         while True:
             data = await self._transport.graphql(document, page_variables)
+            pages_read += 1
             page = data.get(connection)
             if not isinstance(page, dict):
                 raise RinnaiApiError(f"Rinnai cloud sent no list of {what}")
@@ -774,7 +788,7 @@ class RinnaiClient:
                 raise RinnaiApiError(f"Rinnai cloud sent an unreadable list of {what}")
             items.extend(page_items)
             next_token: object = page.get("nextToken")
-            if next_token is None:
+            if next_token is None or pages_read == max_pages:
                 return items
             if not isinstance(next_token, str) or next_token in seen:
                 raise RinnaiApiError(

@@ -171,7 +171,7 @@ New in 0.6.0; 0.5.1 had none beyond the raw `error_code`. Codes and descriptions
 | Task | 0.6.0 |
 |---|---|
 | current Alerts | `water_heater.info.alerts`: a tuple of `Alert`, the error first, then the warning; empty when both codes are null or blank. Read with the Water Heater, so no extra request. |
-| Alert History | `await client.get_alert_history(water_heater.id)`: a `list[AlertHistoryEntry]`, newest first, every page followed. It sends the app's `ErrorByDate` once per page. |
+| Alert History | `await client.get_alert_history(water_heater.id)`: a `list[AlertHistoryEntry]`, newest first. It reads one page of the app's `ErrorByDate` by default, as the app does: one request, with older entries on later pages left out. `max_pages=2` reads up to two pages, `max_pages=None` the whole history. |
 | an entry | `entry.alert` (an `Alert`, or `None` when both codes are null, which the app lists as "N/A"; as in the app, a blank error code is an error with an empty `code`, even beside a warning), `entry.created_at` (the history's order) and `entry.updated_at` (the time the app shows), strings as the cloud sends them (ISO 8601 in UTC, unverified); `entry.raw` for the rest |
 | what a code means | `alert.description`: the app's Alert History text, else the message of the app's matching board error code (which the app itself shows only on its Pro screen); `None` for a code neither knows, with `alert.code` kept. `alert.kind` is `AlertKind.ERROR` or `AlertKind.WARNING`. |
 

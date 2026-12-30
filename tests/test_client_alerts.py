@@ -54,20 +54,71 @@ async def test_get_alert_history_sends_the_apps_query_and_keeps_its_order(
     ]
 
 
-async def test_get_alert_history_follows_every_page(
+def three_pages(mock: aioresponses) -> list[str]:
+    """Answer three pages of one entry each; return the entries' ids."""
+    item = fixture("ErrorByDate")["data"]["errorByDate"]["items"][0]
+    ids = ["first", "second", "third"]
+    tokens = ["page-2", "page-3", None]
+    for entry_id, token in zip(ids, tokens, strict=True):
+        mock.post(APPSYNC, payload=pages(([{**item, "id": entry_id}], token))[0])
+    return ids
+
+
+def sent_tokens(mock: aioresponses) -> list[object]:
+    return [call["variables"].get("nextToken") for call in graphql_calls(mock)]
+
+
+async def test_get_alert_history_reads_one_page_by_default_as_the_app_does(
     mock: aioresponses, session: aiohttp.ClientSession
 ) -> None:
-    newer, older = fixture("ErrorByDate")["data"]["errorByDate"]["items"]
-    for page in pages(([newer], "page-2"), ([older], None)):
-        mock.post(APPSYNC, payload=page)
+    ids = three_pages(mock)
 
     history = await client(session).get_alert_history(HEATER_ID)
 
-    assert [call["variables"] for call in graphql_calls(mock)] == [
-        FIRST_PAGE,
-        {**FIRST_PAGE, "nextToken": "page-2"},
-    ]
-    assert [entry.id for entry in history] == [newer["id"], older["id"]]
+    assert sent_tokens(mock) == [None]
+    assert [entry.id for entry in history] == ids[:1]
+
+
+async def test_get_alert_history_reads_as_many_pages_as_asked(
+    mock: aioresponses, session: aiohttp.ClientSession
+) -> None:
+    ids = three_pages(mock)
+
+    history = await client(session).get_alert_history(HEATER_ID, max_pages=2)
+
+    assert sent_tokens(mock) == [None, "page-2"]
+    assert [entry.id for entry in history] == ids[:2]
+
+
+async def test_get_alert_history_with_no_page_limit_follows_every_page(
+    mock: aioresponses, session: aiohttp.ClientSession
+) -> None:
+    ids = three_pages(mock)
+
+    history = await client(session).get_alert_history(HEATER_ID, max_pages=None)
+
+    assert sent_tokens(mock) == [None, "page-2", "page-3"]
+    assert [entry.id for entry in history] == ids
+
+
+async def test_a_page_limit_beyond_the_last_page_stops_at_the_last_page(
+    mock: aioresponses, session: aiohttp.ClientSession
+) -> None:
+    ids = three_pages(mock)
+
+    history = await client(session).get_alert_history(HEATER_ID, max_pages=5)
+
+    assert [entry.id for entry in history] == ids
+
+
+@pytest.mark.parametrize("max_pages", [0, -1])
+async def test_a_page_limit_below_one_is_refused_before_anything_is_sent(
+    mock: aioresponses, session: aiohttp.ClientSession, max_pages: int
+) -> None:
+    with pytest.raises(aiorinnai.RinnaiValidationError):
+        await client(session).get_alert_history(HEATER_ID, max_pages=max_pages)
+
+    assert graphql_calls(mock) == []
 
 
 async def test_a_water_heater_with_no_alerts_has_an_empty_history(
