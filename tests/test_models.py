@@ -20,10 +20,10 @@ from aiorinnai import (
     ModuleStatus,
     RinnaiApiError,
     WaterHeater,
-    graphql,
 )
 from aiorinnai.models import parse
-from tests.fixtures import fixture
+from tests.fixtures import NAMES, NOT_GRAPHQL, fixture
+from tests.selection import DOCUMENTS
 
 if TYPE_CHECKING:
     from aiorinnai.transport import JSONObject
@@ -392,11 +392,9 @@ def leaves(value: object) -> list[object]:
     return [value]
 
 
-@pytest.mark.parametrize(
-    "name",
-    ["GetUserByEmail", "DeviceByUser", "GetDevice", "ErrorByDate", "shadow_serial"],
-)
+@pytest.mark.parametrize("name", NAMES)
 def test_redacting_the_sensitive_keys_leaves_no_personal_data(name: str) -> None:
+    """Every fixture, found by glob, so a new response cannot skip the check."""
     response = fixture(name)
     assert PERSONAL & set(leaves(response)), "the fixture holds personal data"
 
@@ -407,13 +405,9 @@ def test_redacting_the_sensitive_keys_leaves_no_personal_data(name: str) -> None
 
 def test_every_sensitive_key_is_a_field_the_cloud_sends() -> None:
     """Guards the list against typos: each key must name a selected field."""
-    documents = (
-        graphql.GET_USER_BY_EMAIL,
-        graphql.DEVICE_BY_USER,
-        graphql.GET_DEVICE,
-        graphql.ERROR_BY_DATE,
-    )
-    fields = set(" ".join(documents).split()) | set(fixture("shadow_serial"))
+    fields = set(" ".join(DOCUMENTS.values()).split())
+    for name in NOT_GRAPHQL:
+        fields |= set(fixture(name))
 
     assert fields >= SENSITIVE_KEYS
 

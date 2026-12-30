@@ -64,6 +64,8 @@ def skeleton(fields: Selection) -> dict[str, object]:
     }
 
 
+# Every GraphQL document the library sends, by operation: the one registry
+# the drift, fixture-shape and redaction tests read. Add a new document here.
 DOCUMENTS = {
     "GetUserByEmail": graphql.GET_USER_BY_EMAIL,
     "DeviceByUser": graphql.DEVICE_BY_USER,

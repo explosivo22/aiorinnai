@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.fixtures import fixture
+from tests.fixtures import NAMES, NOT_GRAPHQL, fixture
 from tests.selection import DOCUMENTS, Selection, selection, skeleton
 
 
@@ -58,3 +58,8 @@ def test_selection_reads_nesting_and_drops_arguments() -> None:
         "a": {"b": None, "c": {"d": None}},
         "e": None,
     }
+
+
+def test_every_document_has_a_fixture_and_every_fixture_a_document() -> None:
+    """So the tests that read every fixture also cover every document."""
+    assert set(NAMES) - NOT_GRAPHQL == set(DOCUMENTS)

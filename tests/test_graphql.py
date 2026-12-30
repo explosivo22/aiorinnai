@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from aiorinnai import graphql
+from tests.selection import DOCUMENTS
 
 REFERENCE = Path(__file__).resolve().parent.parent / "docs" / "reference" / "graphql"
 
@@ -24,16 +24,6 @@ DROPPED: tuple[str, ...] = (
     "callbackurl_oauthtoken",
     "callbackurl_statecallback",
 )
-
-DOCUMENTS = {
-    "GetUserByEmail": graphql.GET_USER_BY_EMAIL,
-    "DeviceByUser": graphql.DEVICE_BY_USER,
-    "GetDevice": graphql.GET_DEVICE,
-    "ErrorByDate": graphql.ERROR_BY_DATE,
-    "CreateDeviceSchedule": graphql.CREATE_DEVICE_SCHEDULE,
-    "UpdateDeviceSchedule": graphql.UPDATE_DEVICE_SCHEDULE,
-    "DeleteDeviceSchedule": graphql.DELETE_DEVICE_SCHEDULE,
-}
 
 
 def without_dropped(document: str) -> str:

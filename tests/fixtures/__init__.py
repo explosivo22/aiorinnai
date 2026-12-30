@@ -10,12 +10,19 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
     from aiorinnai.transport import JSONObject
 
 _HERE = Path(__file__).resolve().parent
+
+
+NAMES: Final = tuple(sorted(path.stem for path in _HERE.glob("*.json")))
+"""Every fixture, by name: the tests that must cover all of them read this."""
+
+NOT_GRAPHQL: Final = frozenset({"shadow_serial"})
+"""Fixtures of REST responses, which no GraphQL document shapes."""
 
 
 def fixture(name: str) -> JSONObject:
