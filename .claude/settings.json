@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c 'import json,re,sys\nc = json.load(sys.stdin).get(\"tool_input\", {}).get(\"command\", \"\")\nif re.search(r\"(^|[;&|(`\\n])\\s*uv\\s+(run|sync)(\\s|$)\", c):\n    print(\"Blocked: this project installs with pip, and uv run or uv sync leave a uv.lock that scripts/doctor rejects. Run tools from the venv instead: .venv/bin/python -m pytest (or -m ruff, -m mypy).\", file=sys.stderr)\n    sys.exit(2)'",
+            "statusMessage": "Checking for uv run"
+          }
+        ]
+      }
+    ]
+  }
+}
