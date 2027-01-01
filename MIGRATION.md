@@ -216,7 +216,7 @@ New in 0.6.0; 0.5.1 had none. Each does what the app's own screen does (docs/ref
 | create an Account | `await client.sign_up(email, password, firstname=..., lastname=..., street=..., city=..., state=..., country=..., zip_code=..., phone_country_code=..., phone=...)`: Cognito's `SignUp`, then the app's `CreateRinnaiUser` with the details and the `EndUser` role. The details are checked as for `update_account`. |
 | confirm it with the emailed code | `await client.confirm_sign_up(email, code="123456")` |
 | email the code again | `await client.resend_confirmation_code(email)` |
-| start a forgotten-password reset | `await client.start_password_reset(email)`: as in the app, it first looks the Account's record up, and raises `RinnaiAccountNotFoundError` without asking Cognito when there is none. |
+| start a forgotten-password reset | `await client.start_password_reset(email)`: as in the app, it first looks the Account's record up, and raises `RinnaiAccountNotFoundError` without asking Cognito when there is none. An Account whose email is unverified raises `RinnaiAccountNotConfirmedError`, as the app's reset screen reads Cognito's refusal. |
 | finish it | `await client.finish_password_reset(email, code="123456", new_password=...)` |
 | change the password, signed in | `await client.change_password(old_password=..., new_password=...)`: the new one must differ from the old. A wrong old password raises `RinnaiInvalidCredentialsError`. |
 

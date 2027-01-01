@@ -509,3 +509,65 @@ async def test_no_password_reaches_the_log_or_an_error(
     for text in texts:
         for secret in (PASSWORD, NEW_PASSWORD, "access-saved", SECRET_HASH_EMAIL):
             assert secret not in text
+
+
+@pytest.mark.parametrize("email", ["", "someone", "someone@"])
+@pytest.mark.parametrize("name", sorted(set(REQUESTS) - {"change_password"}))
+async def test_an_email_the_app_would_refuse_sends_nothing(
+    mock: aioresponses, session: aiohttp.ClientSession, name: str, email: str
+) -> None:
+    arguments = {
+        "sign_up": (PASSWORD,),
+        "confirm_sign_up": (),
+        "finish_password_reset": (),
+    }.get(name, ())
+    options: dict[str, str] = {
+        "sign_up": DETAILS,
+        "confirm_sign_up": {"code": "012345"},
+        "finish_password_reset": {"code": "012345", "new_password": NEW_PASSWORD},
+    }.get(name, {})
+
+    with pytest.raises(aiorinnai.RinnaiValidationError):
+        await getattr(client(session), name)(email, *arguments, **options)
+
+    assert not mock.requests
+
+
+async def test_a_reset_refused_for_an_unverified_email_is_the_not_confirmed_error(
+    mock: aioresponses, session: aiohttp.ClientSession
+) -> None:
+    """ResetPasswordFragment reads Amplify's InvalidParameterException as
+    account_not_verified: confirm the Account before resetting."""
+    account_found(mock)
+    cognito_refuses(mock, "InvalidParameterException")
+
+    with pytest.raises(aiorinnai.RinnaiAccountNotConfirmedError):
+        await client(session).start_password_reset(EMAIL)
+
+
+@pytest.mark.parametrize(
+    "name", ["sign_up", "confirm_sign_up", "finish_password_reset"]
+)
+async def test_other_flows_keep_invalid_parameters_an_api_error(
+    mock: aioresponses, session: aiohttp.ClientSession, name: str
+) -> None:
+    cognito_refuses(mock, "InvalidParameterException")
+
+    with pytest.raises(aiorinnai.RinnaiApiError) as raised:
+        await REQUESTS[name](client(session))
+
+    assert type(raised.value) is aiorinnai.RinnaiApiError
+
+
+async def test_a_reset_decides_on_the_first_page_as_the_app_does(
+    mock: aioresponses, session: aiohttp.ClientSession
+) -> None:
+    mock.post(
+        APPSYNC,
+        payload={"data": {"getUserByEmail": {"items": [], "nextToken": "more"}}},
+    )
+
+    with pytest.raises(aiorinnai.RinnaiAccountNotFoundError):
+        await client(session).start_password_reset(EMAIL)
+
+    assert len(mutations(mock)) == 1

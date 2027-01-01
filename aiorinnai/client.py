@@ -241,6 +241,9 @@ class RinnaiClient:
         Raises:
             RinnaiValidationError: The app would refuse an argument; nothing
                 was sent.
+            RinnaiAuthenticationError: Cognito refused with a code sign-in
+                maps, as `sign_in` raises it: `RinnaiInvalidCredentialsError`,
+                `RinnaiAccountNotFoundError` or `RinnaiAccountNotConfirmedError`.
             RinnaiRateLimitError: Cognito is throttling sign-ups.
             RinnaiConnectionError: Cognito or the Rinnai cloud could not be
                 reached.
@@ -248,10 +251,10 @@ class RinnaiClient:
                 the email already has an Account; or the Rinnai cloud refused
                 the Account's record, or did not confirm it.
         """
-        address = checked_email(email)
-        secret = checked_password(password)
+        email = checked_email(email)
+        password = checked_password(password)
         details = checked_account_details(
-            email=address,
+            email=email,
             firstname=firstname,
             lastname=lastname,
             street=street,
@@ -262,7 +265,7 @@ class RinnaiClient:
             phone_country_code=phone_country_code,
             phone=phone,
         )
-        await self._auth.sign_up(address, secret)
+        await self._auth.sign_up(email, password)
         data = await self._transport.graphql(
             CREATE_RINNAI_USER,
             {"input": {**details, "roles": [AccountRole.END_USER.value]}},
@@ -285,6 +288,9 @@ class RinnaiClient:
             RinnaiAccountNotFoundError: No Account has this email.
             RinnaiInvalidCredentialsError: Cognito refused to confirm the
                 Account, as it does one already confirmed.
+            RinnaiAuthenticationError: Cognito refused with a code sign-in
+                maps, as `sign_in` raises it: `RinnaiInvalidCredentialsError`,
+                `RinnaiAccountNotFoundError` or `RinnaiAccountNotConfirmedError`.
             RinnaiRateLimitError: Cognito is throttling the attempts.
             RinnaiConnectionError: Cognito could not be reached.
             RinnaiApiError: Cognito refused the code as wrong or expired
@@ -309,6 +315,9 @@ class RinnaiClient:
             RinnaiValidationError: The app would refuse the email; nothing was
                 sent.
             RinnaiAccountNotFoundError: No Account has this email.
+            RinnaiAuthenticationError: Cognito refused with a code sign-in
+                maps, as `sign_in` raises it: `RinnaiInvalidCredentialsError`,
+                `RinnaiAccountNotFoundError` or `RinnaiAccountNotConfirmedError`.
             RinnaiRateLimitError: Cognito is throttling the requests.
             RinnaiConnectionError: Cognito could not be reached.
             RinnaiApiError: Cognito refused, as it does for an Account
@@ -332,17 +341,23 @@ class RinnaiClient:
                 sent.
             RinnaiAccountNotFoundError: The Rinnai cloud has no record of an
                 Account with this email, or Cognito has no such Account.
+            RinnaiAccountNotConfirmedError: The Account's email is not yet
+                verified, which Cognito's refusal means on the app's reset
+                screen (``InvalidParameterException``); confirm it first.
+            RinnaiAuthenticationError: Cognito refused with a code sign-in
+                maps, as `sign_in` raises it: `RinnaiInvalidCredentialsError`,
+                `RinnaiAccountNotFoundError` or `RinnaiAccountNotConfirmedError`.
             RinnaiRateLimitError: Cognito is throttling the requests.
             RinnaiConnectionError: Cognito or the Rinnai cloud could not be
                 reached.
             RinnaiApiError: Cognito refused, or either sent something the
                 library cannot use.
         """
-        address = checked_email(email)
-        if not await self._account_records(address):
+        email = checked_email(email)
+        if not await self._account_records(email, max_pages=1):
             # The app says "user not exist" and sends no reset.
             raise RinnaiAccountNotFoundError("No Account has this email")
-        await self._auth.forgot_password(address)
+        await self._auth.forgot_password(email)
 
     async def finish_password_reset(
         self, email: str, *, code: str, new_password: str
@@ -362,6 +377,9 @@ class RinnaiClient:
             RinnaiValidationError: The app would refuse the email, the code
                 or the password; nothing was sent.
             RinnaiAccountNotFoundError: No Account has this email.
+            RinnaiAuthenticationError: Cognito refused with a code sign-in
+                maps, as `sign_in` raises it: `RinnaiInvalidCredentialsError`,
+                `RinnaiAccountNotFoundError` or `RinnaiAccountNotConfirmedError`.
             RinnaiRateLimitError: Cognito is throttling the attempts.
             RinnaiConnectionError: Cognito could not be reached.
             RinnaiApiError: Cognito refused the code as wrong or expired, or
@@ -420,18 +438,27 @@ class RinnaiClient:
             RinnaiApiError: The cloud sent GraphQL errors or a response the
                 library cannot read.
         """
-        records = await self._account_records((await self._auth.email()).lower())
+        records = await self._account_records(
+            (await self._auth.email()).lower(), max_pages=None
+        )
         if not records:
             raise RinnaiNotFoundError("Rinnai cloud has no record of the Account")
         return parse(Account, records[0], "an Account")
 
-    async def _account_records(self, email: str) -> list[JSONObject]:
-        """Look an Account's records up by its lowercased email, as the app does."""
+    async def _account_records(
+        self, email: str, *, max_pages: int | None
+    ) -> list[JSONObject]:
+        """Look an Account's records up by its lowercased email, as the app does.
+
+        Reading reads every page (story 29); the reset screen decides on the
+        first (``ResetPasswordFragment``).
+        """
         return await self._items(
             GET_USER_BY_EMAIL,
             {"email": email, "limit": 10},
             "getUserByEmail",
             "an Account",
+            max_pages=max_pages,
         )
 
     async def get_water_heaters(self) -> list[WaterHeater]:

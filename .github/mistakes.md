@@ -14,6 +14,18 @@ Read this before making any change. Append new entries at the top (newest first)
 
 ## Entries
 
+### 2027-01-01 — Marked a ticket resolved with departures from the app undecided
+- **What went wrong:** Slice 10 landed with `Status: resolved` while the ticket itself listed a departure from the app as "open for the maintainer" (the SDK extras not sent), and a second (Change Password's old password) was only an agent's note.
+- **Root cause:** Treated writing a departure down as enough; §5.2 rule 9 says documenting one does not make it chosen.
+- **Rule next time:** Before resolving a ticket, list every place the code differs from the app; each needs a maintainer decision in the ticket, or the ticket stays `needs-triage` with the question.
+- **Files:** `docs/specs/0001-ground-up-rebuild/issues/10-account-flows.md`
+
+### 2027-01-01 — Raises lists left out errors the tests raise
+- **What went wrong:** The account flows' docstrings omitted the sign-in errors that Cognito's shared codes raise, though a table test raised each one through every flow.
+- **Root cause:** Wrote each `Raises:` from the flow's own failures, not from the error table the flow shares.
+- **Rule next time:** For each error-category table a method joins, check every class it asserts appears in that method's `Raises:` (§11.4).
+- **Files:** `aiorinnai/client.py`
+
 ### 2026-12-29 — A concurrency test that could not fail
 - **What went wrong:** The single-refresh test started five `id_token()` calls on expiring tokens and asserted one refresh. It still passed with the recheck inside the lock removed: aioresponses answers without yielding, so the first task finished before the others reached the lock.
 - **Root cause:** Wrote the test after the code and never saw it fail.

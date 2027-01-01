@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import functools
 import inspect
 import json
 import logging
@@ -93,8 +94,24 @@ _ERRORS_BY_CODE: Final[Mapping[str, type[RinnaiError]]] = {
 _ATTEMPTS_EXCEEDED: Final = "password attempts exceeded"
 
 
-def _cognito_error(status: int, body: bytes) -> RinnaiError | None:
+# ResetPasswordFragment reads Amplify's InvalidParameterException message ("One
+# or more parameters are incorrect.") as account_not_verified: Cognito refuses
+# ForgotPassword so for an Account whose email is not verified.
+_FORGOT_PASSWORD_ERRORS: Final[Mapping[str, type[RinnaiError]]] = {
+    "InvalidParameterException": RinnaiAccountNotConfirmedError,
+}
+
+
+def _cognito_error(
+    status: int,
+    body: bytes,
+    *,
+    flow_errors: Mapping[str, type[RinnaiError]] | None = None,
+) -> RinnaiError | None:
     """Map a Cognito error response to the library error its code means.
+
+    ``flow_errors`` maps a code as one flow's screen reads it, before the
+    codes every flow shares.
 
     Cognito answers every failure it attributes to the caller with HTTP 400
     and its code in ``__type``, sometimes behind a ``namespace#`` prefix. An
@@ -126,7 +143,7 @@ def _cognito_error(status: int, body: bytes) -> RinnaiError | None:
         return RinnaiRateLimitError(
             "Cognito refused the request: too many password attempts"
         )
-    error = _ERRORS_BY_CODE.get(code, RinnaiApiError)
+    error = (flow_errors or {}).get(code) or _ERRORS_BY_CODE.get(code, RinnaiApiError)
     return error(f"Cognito refused the request: {code}")
 
 
@@ -398,12 +415,18 @@ class Auth(TokenSource):
         """Send Cognito's ``ForgotPassword``, which emails a reset code.
 
         Raises:
-            RinnaiAuthenticationError: As for `sign_in`.
+            RinnaiAuthenticationError: As for `sign_in`; and
+                `RinnaiAccountNotConfirmedError` for an Account whose email
+                is unverified.
             RinnaiConnectionError: As for `sign_in`.
             RinnaiApiError: Cognito refused, or sent something the library
                 cannot use.
         """
-        await self._call("ForgotPassword", self._identified(email))
+        await self._call(
+            "ForgotPassword",
+            self._identified(email),
+            flow_errors=_FORGOT_PASSWORD_ERRORS,
+        )
 
     async def confirm_forgot_password(
         self, email: str, code: str, new_password: str
@@ -439,7 +462,7 @@ class Auth(TokenSource):
             RinnaiApiError: Cognito refused the new password, or sent
                 something the library cannot use.
         """
-        await self.id_token()
+        await self.id_token()  # refreshes tokens about to expire, as a request does
         await self._call(
             "ChangePassword",
             {
@@ -560,7 +583,13 @@ class Auth(TokenSource):
             "client_id": client_id,
         }
 
-    async def _call(self, action: str, body: JSONObject) -> JSONObject:
+    async def _call(
+        self,
+        action: str,
+        body: JSONObject,
+        *,
+        flow_errors: Mapping[str, type[RinnaiError]] | None = None,
+    ) -> JSONObject:
         return await self._transport.request_json(
             "POST",
             COGNITO_URL,
@@ -569,7 +598,7 @@ class Auth(TokenSource):
                 "Content-Type": _CONTENT_TYPE,
             },
             body=body,
-            error_body=_cognito_error,
+            error_body=functools.partial(_cognito_error, flow_errors=flow_errors),
         )
 
     async def _notify(self) -> None:
