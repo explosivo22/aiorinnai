@@ -4,10 +4,10 @@ Two tables, both copied from APK 5.1.1 (docs/reference/apk-5.1.1.md §6).
 The first is the descriptions the app's Alert History shows
 (``Common.allAlertDescription``, read by ``ErrorHistoryAdapter`` and
 ``AlertDetailFragment``). The second is the board error codes
-(``assets/board_error_codes.json``), which the app shows only on its Pro
-screen, for codes read from the board over Bluetooth, never for a cloud
-code. Using them for cloud codes the first table lacks is the spec's choice
-(story 75), so that more codes are explained.
+(``assets/board_error_codes.json``), which the app shows only on the
+Dealer's Product information screen, for codes read from the board over
+Bluetooth, never for a cloud code. Using them for cloud codes the first table
+lacks is the spec's choice (story 75), so that more codes are explained.
 """
 
 from __future__ import annotations
@@ -173,7 +173,8 @@ _BOARD: Final = MappingProxyType(
     }
 )
 """``board_error_codes.json``: each entry's ``error_id`` to its ``message``,
-which the app's Pro screen shows (``ProductInformationFragment``)."""
+which the Dealer's Product information screen shows
+(``ProductInformationFragment``)."""
 
 
 def _describe(code: str) -> str | None:

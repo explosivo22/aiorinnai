@@ -14,12 +14,6 @@ Read this before making any change. Append new entries at the top (newest first)
 
 ## Entries
 
-### 2026-12-30 — Glossary's avoided words in new messages and docstrings
-- **What went wrong:** Slice 9's error message and docstrings said "Pro" (avoided for Dealer) and "profile" (avoided for Account); the standards review caught both.
-- **Root cause:** Copied the app's screen names (`updateProProfile`, `EditUserProfileFragment`) into prose without checking the glossary's _Avoid_ lists.
-- **Rule next time:** Before committing, grep the new prose for every _Avoid_ word in GLOSSARY.md (CODING_STANDARDS.md §3.3.1). Name an app class as code, never as a domain word.
-- **Files:** `aiorinnai/client.py`, `aiorinnai/values.py`, `MIGRATION.md`
-
 ### 2026-12-29 — A concurrency test that could not fail
 - **What went wrong:** The single-refresh test started five `id_token()` calls on expiring tokens and asserted one refresh. It still passed with the recheck inside the lock removed: aioresponses answers without yielding, so the first task finished before the others reached the lock.
 - **Root cause:** Wrote the test after the code and never saw it fail.

@@ -47,7 +47,7 @@ These standards apply to all code in this repository. Read them before you write
 2. Do not shadow builtins (`id`, `type`, `input`, `format`) ([A001](https://docs.astral.sh/ruff/rules/builtin-variable-shadowing/)). Use `device_id`, `unit`, and so on.
 
 ### 3.3 Domain vocabulary *(project convention)*
-1. Classes, methods, parameters, docstrings and error messages MUST use the GLOSSARY terms: **Water Heater**, **Module**, **Account**, **Vacation Mode**, **Recirculation**. The *Avoid* lists are binding: write `WaterHeater`, not `Device`; `Account`, not `User`; `recirculation`, not `circulation`.
+1. Classes, methods, parameters, docstrings and error messages MUST use the GLOSSARY terms: **Water Heater**, **Module**, **Account**, **Vacation Mode**, **Recirculation**. The *Avoid* lists are binding: write `WaterHeater`, not `Device`; `Account`, not `User`; `recirculation`, not `circulation`. `tests/test_glossary_words.py` fails on an avoided word in the package's strings, `MIGRATION.md` or `CHANGELOG.md`, except the words its `REVIEWED` table lists: those have a legitimate use, and the reviewer judges them.
 
    ```python
    # Good
