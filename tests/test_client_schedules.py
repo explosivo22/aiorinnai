@@ -455,25 +455,28 @@ async def test_a_toggle_the_cloud_does_not_confirm_is_an_api_error(
         )
 
 
-# Every schedule call, with valid arguments, for the tests that apply to all.
+# Every schedule call by method name, with valid arguments, for the tests that
+# apply to all. tests/test_error_categories.py checks every method is here.
 type Call = Callable[[aiorinnai.RinnaiClient], Awaitable[object]]
-CALLS: dict[str, Call] = {
-    "create": lambda c: c.create_recirculation_schedule(
+REQUESTS: dict[str, Call] = {
+    "create_recirculation_schedule": lambda c: c.create_recirculation_schedule(
         water_heater(), **EVENINGS, now=TUESDAY_EVENING
     ),
-    "update": lambda c: c.update_recirculation_schedule(
+    "update_recirculation_schedule": lambda c: c.update_recirculation_schedule(
         water_heater(), weekdays(), name="Mornings", now=TUESDAY_EVENING
     ),
-    "set_active": lambda c: c.set_recirculation_schedule_active(
+    "set_recirculation_schedule_active": lambda c: c.set_recirculation_schedule_active(
         weekdays(), active=False
     ),
-    "delete": lambda c: c.delete_recirculation_schedule(weekdays()),
+    "delete_recirculation_schedule": lambda c: c.delete_recirculation_schedule(
+        weekdays()
+    ),
 }
 
 
-@pytest.fixture(params=sorted(CALLS))
+@pytest.fixture(params=sorted(REQUESTS))
 def call(request: pytest.FixtureRequest) -> Call:
-    return CALLS[request.param]
+    return REQUESTS[request.param]
 
 
 @pytest.mark.parametrize(
@@ -549,8 +552,8 @@ async def test_a_schedule_of_another_water_heater_is_not_updated(
 
 
 SAVES: dict[str, Call] = {
-    "create": CALLS["create"],
-    "update": CALLS["update"],
+    "create": REQUESTS["create_recirculation_schedule"],
+    "update": REQUESTS["update_recirculation_schedule"],
 }
 
 

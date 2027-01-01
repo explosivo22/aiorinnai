@@ -235,17 +235,20 @@ async def test_details_the_cloud_do_not_confirm_are_an_api_error(
         await client(session).update_account(account(), **GOOD_PHONE)
 
 
-# Both mutations, with valid arguments, for the tests that apply to each.
+# Both mutations by method name, with valid arguments, for the tests that
+# apply to each. tests/test_error_categories.py checks every method is here.
 type Call = Callable[[aiorinnai.RinnaiClient], Awaitable[None]]
-CALLS: dict[str, Call] = {
-    "rename": lambda c: c.rename_water_heater(water_heater(), name="Garage"),
+REQUESTS: dict[str, Call] = {
+    "rename_water_heater": lambda c: c.rename_water_heater(
+        water_heater(), name="Garage"
+    ),
     "update_account": lambda c: c.update_account(account(), **GOOD_PHONE),
 }
 
 
-@pytest.fixture(params=sorted(CALLS))
+@pytest.fixture(params=sorted(REQUESTS))
 def call(request: pytest.FixtureRequest) -> Call:
-    return CALLS[request.param]
+    return REQUESTS[request.param]
 
 
 @pytest.mark.parametrize(

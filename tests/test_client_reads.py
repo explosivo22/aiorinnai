@@ -20,7 +20,7 @@ from tests.fixtures import fixture
 from tests.tokens import saved_tokens
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Awaitable, Callable, Mapping
 
     from aioresponses import aioresponses
 
@@ -451,3 +451,54 @@ async def test_cancelling_get_water_heaters_cancels_its_reads(
 
     with pytest.raises(asyncio.CancelledError):
         await poll
+
+
+# Every read by method name, with valid arguments, for the tests that apply to
+# all. tests/test_error_categories.py checks every method is here.
+type Call = Callable[[aiorinnai.RinnaiClient], Awaitable[object]]
+REQUESTS: dict[str, Call] = {
+    "get_account": lambda c: c.get_account(),
+    "get_water_heater": lambda c: c.get_water_heater(HEATER_ID),
+    "get_water_heaters": lambda c: c.get_water_heaters(),
+    "get_alert_history": lambda c: c.get_alert_history(HEATER_ID),
+}
+
+
+@pytest.fixture(params=sorted(REQUESTS))
+def call(request: pytest.FixtureRequest) -> Call:
+    return REQUESTS[request.param]
+
+
+@pytest.mark.parametrize(
+    ("status", "error"),
+    [
+        (400, aiorinnai.RinnaiApiError),
+        (401, aiorinnai.RinnaiApiError),  # AppSync takes no Account token
+        (429, aiorinnai.RinnaiRateLimitError),
+        (500, aiorinnai.RinnaiConnectionError),
+    ],
+)
+async def test_a_refused_read_raises_by_category_and_is_not_retried(
+    mock: aioresponses,
+    session: aiohttp.ClientSession,
+    call: Call,
+    status: int,
+    error: type[aiorinnai.RinnaiError],
+) -> None:
+    mock.post(APPSYNC, status=status, repeat=True)
+
+    with pytest.raises(error) as raised:
+        await call(client(session))
+
+    assert type(raised.value) is error
+    assert len(graphql_calls(mock)) == 1
+
+
+async def test_a_read_that_cannot_connect_raises_the_connection_error(
+    mock: aioresponses, session: aiohttp.ClientSession, call: Call
+) -> None:
+    mock.post(APPSYNC, exception=aiohttp.ClientConnectionError(), repeat=True)
+
+    with pytest.raises(aiorinnai.RinnaiConnectionError):
+        await call(client(session))
+    assert len(graphql_calls(mock)) == 2  # one retry, the default

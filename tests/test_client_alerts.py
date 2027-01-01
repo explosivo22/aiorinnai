@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import aiohttp
 import pytest
 
 import aiorinnai
@@ -18,6 +17,7 @@ from tests.fixtures import fixture
 from tests.test_client_reads import APPSYNC, client, graphql_calls
 
 if TYPE_CHECKING:
+    import aiohttp
     from aioresponses import aioresponses
 
     from aiorinnai.transport import JSONObject
@@ -168,34 +168,3 @@ async def test_an_unreadable_alert_history_raises_the_api_error(
     with pytest.raises(aiorinnai.RinnaiApiError) as raised:
         await client(session).get_alert_history(HEATER_ID)
     assert type(raised.value) is aiorinnai.RinnaiApiError
-
-
-@pytest.mark.parametrize(
-    ("status", "error"),
-    [
-        (500, aiorinnai.RinnaiConnectionError),
-        (400, aiorinnai.RinnaiApiError),
-        (401, aiorinnai.RinnaiApiError),  # AppSync takes no Account token
-    ],
-)
-async def test_a_refused_alert_history_raises_by_category(
-    mock: aioresponses,
-    session: aiohttp.ClientSession,
-    status: int,
-    error: type[aiorinnai.RinnaiError],
-) -> None:
-    mock.post(APPSYNC, status=status)
-
-    with pytest.raises(error) as raised:
-        await client(session).get_alert_history(HEATER_ID)
-    assert type(raised.value) is error
-    assert len(graphql_calls(mock)) == 1
-
-
-async def test_an_alert_history_that_cannot_connect_raises_the_connection_error(
-    mock: aioresponses, session: aiohttp.ClientSession
-) -> None:
-    mock.post(APPSYNC, exception=aiohttp.ClientConnectionError(), repeat=True)
-
-    with pytest.raises(aiorinnai.RinnaiConnectionError):
-        await client(session).get_alert_history(HEATER_ID)

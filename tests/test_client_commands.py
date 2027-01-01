@@ -296,11 +296,12 @@ async def test_a_timezone_off_the_apps_list_sends_nothing(
     assert not mock.requests
 
 
-# Every command, with valid arguments, for the tests that apply to them all.
+# Every command by method name, with valid arguments, for the tests that apply
+# to them all. tests/test_error_categories.py checks every method is here.
 type Command = Callable[
     [aiorinnai.RinnaiClient, aiorinnai.WaterHeater], Awaitable[None]
 ]
-COMMANDS: dict[str, Command] = {
+REQUESTS: dict[str, Command] = {
     "set_temperature": lambda c, h: c.set_temperature(h, temperature=120),
     "start_recirculation": lambda c, h: c.start_recirculation(h),
     "stop_recirculation": lambda c, h: c.stop_recirculation(h),
@@ -314,9 +315,9 @@ COMMANDS: dict[str, Command] = {
 }
 
 
-@pytest.fixture(params=sorted(COMMANDS))
+@pytest.fixture(params=sorted(REQUESTS))
 def command(request: pytest.FixtureRequest) -> Command:
-    return COMMANDS[request.param]
+    return REQUESTS[request.param]
 
 
 @pytest.mark.parametrize(

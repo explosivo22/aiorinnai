@@ -374,6 +374,8 @@ async def set_temperature(self, water_heater: WaterHeater, *, temperature: int) 
    - the success path, asserting the request that was sent (URL, method, body) as well as the result;
    - each error category it can raise, asserted by **type** with `pytest.raises(SpecificError)` ([PT011](https://docs.astral.sh/ruff/rules/pytest-raises-too-broad/));
    - validation failures, asserting that no request was sent.
+
+   A request method's error-category tests run from the `REQUESTS` table of its `tests/test_client_*.py`, keyed by the method's name; `tests/test_error_categories.py` fails while a public request method is in no table.
 8. The suite MUST also include tests for:
    - an injected session is never closed;
    - concurrent calls trigger exactly one token refresh (rule 14);
