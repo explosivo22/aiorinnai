@@ -283,3 +283,73 @@ def test_names_may_reach_the_apps_lengths_but_not_pass_them() -> None:
     )
     with pytest.raises(RinnaiValidationError):
         values.checked_account_details(**{**DETAILS, "firstname": "P" * 26})
+
+
+# The account flows' checks: LoginViewModel, UserRegistrationFirstStepFragment,
+# ResetPasswordFragment, EnterEmailCodeFragment and ChangePasswordFragment
+# (apk-5.1.1.md §1.6).
+
+
+def test_an_email_is_trimmed_and_lowercased() -> None:
+    assert values.checked_email("  Someone@Example.COM ") == "someone@example.com"
+
+
+@pytest.mark.parametrize("email", ["", "   ", "someone", "someone@", "a b@example.com"])
+def test_an_email_the_app_refuses_raises(email: str) -> None:
+    with pytest.raises(RinnaiValidationError):
+        values.checked_email(email)
+
+
+@pytest.mark.parametrize(
+    "password",
+    [
+        "Rinnai-pass1",
+        "12345678",  # eight characters, one of them a digit
+        "a1" + "b" * 28,  # thirty
+        "!@#$%^&*()-_=+.:;,?~|[]{}/9",  # every symbol inputFilter lets through
+    ],
+)
+def test_a_password_the_app_accepts_is_kept(password: str) -> None:
+    assert values.checked_password(password) == password
+
+
+def test_a_password_is_trimmed_before_it_is_checked() -> None:
+    assert values.checked_password("  Rinnai-pass1 ") == "Rinnai-pass1"
+
+
+@pytest.mark.parametrize(
+    "password",
+    [
+        "",
+        "Rinnai1",  # seven characters
+        "a1" + "b" * 29,  # thirty-one
+        "Rinnai-pass",  # no digit
+        "Rinnai pass1",  # inputFilter refuses a space
+        "Rinnai'pass1",  # and a quote
+        "Rinnaï-pass1",  # and a letter beyond ASCII
+        "Rinnai-pass\u0661",  # and a digit beyond ASCII (Arabic-Indic one)
+    ],
+)
+def test_a_password_the_app_refuses_raises(password: str) -> None:
+    with pytest.raises(RinnaiValidationError):
+        values.checked_password(password)
+
+
+def test_a_code_is_six_digits_trimmed() -> None:
+    assert values.checked_confirmation_code(" 012345 ") == "012345"
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "",
+        "12345",
+        "1234567",
+        "12a456",
+        "123 45",
+        "\u0660\u0661\u0662\u0663\u0664\u0665",
+    ],
+)
+def test_a_code_the_app_refuses_raises(code: str) -> None:
+    with pytest.raises(RinnaiValidationError):
+        values.checked_confirmation_code(code)

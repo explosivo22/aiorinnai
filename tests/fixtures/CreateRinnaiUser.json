@@ -1,0 +1,39 @@
+{
+  "data": {
+    "createRinnaiUser": {
+      "id": "6c1b7a2e-1f0d-4b8e-9a3c-5d2e7f8a9b0c",
+      "name": null,
+      "email": "someone@example.com",
+      "admin": null,
+      "approved": null,
+      "confirmed": null,
+      "aws_confirm": null,
+      "imported": null,
+      "country": "United States",
+      "city": "Peoria",
+      "state": "Illinois",
+      "street": "22 Oak Ave",
+      "zip": "61602-1234",
+      "company": null,
+      "username": null,
+      "firstname": "Pat",
+      "lastname": "Smith-Jones",
+      "phone_country_code": "+1",
+      "phone": "3095550123",
+      "primary_contact": null,
+      "terms_accepted": null,
+      "terms_accepted_at": null,
+      "terms_email_sent_at": null,
+      "terms_token": null,
+      "roles": [
+        "EndUser"
+      ],
+      "app_version": null,
+      "createdAt": "2027-01-01T10:00:00.000Z",
+      "updatedAt": "2027-01-01T10:00:00.000Z",
+      "devices": {
+        "nextToken": null
+      }
+    }
+  }
+}

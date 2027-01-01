@@ -29,7 +29,7 @@ The client signs in exactly as the official app does: Cognito SRP through the ap
 
 | 0.5.1 | 0.6.0 |
 |---|---|
-| `await api.async_login(email, password)` | `await client.sign_in(email, password)` |
+| `await api.async_login(email, password)` | `await client.sign_in(email, password)`. It checks both first, as the app's login screen does: the email is trimmed and lowercased and must be an email address, and the password, trimmed, must be 8 to 30 ASCII letters, digits or `!@#$%^&*()-_=+.:;,?~\|[]{}/` with at least one digit. Anything else raises `RinnaiValidationError` before anything is sent; in the config flow, show "invalid auth". |
 | `await api.async_renew_access_token(email, access_token, refresh_token)` on every setup | `RinnaiClient(session=..., tokens=entry.data["tokens"], on_tokens_updated=...)`: the client refreshes on its own |
 | `await api.async_check_token()` | gone: every request checks expiry from the JWT, locally |
 | `api.access_token`, `api.refresh_token`, `api.id_token` | `client.tokens`: a copy of all of them as one `Tokens` dict, or `None` before sign-in |
@@ -207,6 +207,21 @@ New in 0.6.0; 0.5.1 had neither. Each sends the app's GraphQL mutation (docs/ref
 - **Dealers.** `update_account` refuses an Account whose `roles` include `AccountRole.DEALER`; the app saves those another way.
 - **Dealer Monitoring** is not offered: in app 5.1.1 only the Dealer sees and answers it.
 
+### Account flows
+
+New in 0.6.0; 0.5.1 had none. Each does what the app's own screen does (docs/reference/apk-5.1.1.md §1.6), returns `None`, and checks its arguments first as `sign_in` does: every email is trimmed and lowercased, every password held to the app's rule, and every code must be the six emailed digits. None signs in or changes the client's tokens.
+
+| Task | 0.6.0 |
+|---|---|
+| create an Account | `await client.sign_up(email, password, firstname=..., lastname=..., street=..., city=..., state=..., country=..., zip_code=..., phone_country_code=..., phone=...)`: Cognito's `SignUp`, then the app's `CreateRinnaiUser` with the details and the `EndUser` role. The details are checked as for `update_account`. |
+| confirm it with the emailed code | `await client.confirm_sign_up(email, code="123456")` |
+| email the code again | `await client.resend_confirmation_code(email)` |
+| start a forgotten-password reset | `await client.start_password_reset(email)`: as in the app, it first looks the Account's record up, and raises `RinnaiAccountNotFoundError` without asking Cognito when there is none. |
+| finish it | `await client.finish_password_reset(email, code="123456", new_password=...)` |
+| change the password, signed in | `await client.change_password(old_password=..., new_password=...)`: the new one must differ from the old. A wrong old password raises `RinnaiInvalidCredentialsError`. |
+
+They raise the same errors as `sign_in` for the same Cognito codes. A wrong or expired code (`CodeMismatchException`, `ExpiredCodeException`), an email that already has an Account (`UsernameExistsException`) and a password Cognito refuses raise `RinnaiApiError` naming the code.
+
 ### Errors
 
 Import every error from `aiorinnai`, never from a submodule. Every error derives from `RinnaiError`.
@@ -227,6 +242,7 @@ Import every error from `aiorinnai`, never from a submodule. Every error derives
 | `None` or an empty result for an unknown Water Heater or Account | `RinnaiNotFoundError` (a `RinnaiApiError`) | `UpdateFailed`; in the config flow, abort |
 | `ValueError` for a bad argument | `RinnaiValidationError` (still a `ValueError`) | `ServiceValidationError` |
 | `CloudError` (base of the Cognito errors) | `RinnaiAuthenticationError` covers the sign-in failures; there is no single replacement | |
-| `UserExists`, `AWS_EXCEPTIONS` | removed; sign-up arrives with the account flows | |
+| `UserExists` | `RinnaiApiError` from `sign_up`, naming `UsernameExistsException` | in a flow of your own, show "already registered" |
+| `AWS_EXCEPTIONS` | removed: each Cognito code maps to its error | |
 
 Catch the most specific class first. `RinnaiRateLimitError` is a `RinnaiConnectionError` and `RinnaiNotFoundError` is a `RinnaiApiError`.

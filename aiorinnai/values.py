@@ -314,6 +314,67 @@ _OTHER_ZIP: Final = re.compile(r"[A-Za-z][0-9][A-Za-z] ?[0-9][A-Za-z][0-9]")
 _PHONE: Final = re.compile(r"[0-9]{10}")
 
 
+# The account flows' rules (apk-5.1.1.md §1.6). isPasswordValid's pattern,
+# which every password field applies to its trimmed text. Where Java's . and
+# Python's differ (line breaks), the character check below refuses anyway.
+_PASSWORD: Final = re.compile(r"(?=.*?[0-9]).{8,30}")
+# ValidationHelper.inputFilter, on every password field: what a user can type.
+_PASSWORD_CHARACTERS: Final = frozenset(
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    "!@#$%^&*()-_=+.:;,?~|[]{}/"
+)  # isValidCharacter, isSpecialCharacter
+# fragment_enter_email_code: six boxes of one digit each (android:digits
+# 0123456789), joined; validateConfirmCode wants six once trimmed.
+_CONFIRMATION_CODE: Final = re.compile(r"[0-9]{6}")
+
+
+def checked_email(email: str) -> str:
+    """Return an email as every account screen of the app sends it.
+
+    Trimmed and lowercased (``Locale.ROOT``), then checked as
+    ``validateEmailId`` checks it.
+
+    Raises:
+        RinnaiValidationError: The app would refuse the email.
+    """
+    address = email.strip().lower()
+    if not _EMAIL.fullmatch(address):
+        raise RinnaiValidationError("The email must be a valid email address")
+    return address
+
+
+def checked_password(password: str) -> str:
+    """Return a password trimmed, as the app sends it, if the app accepts it.
+
+    The app's rule for every password it takes, signing in included: 8 to 30
+    characters with at least one digit (``isPasswordValid``), each an ASCII
+    letter, a digit or one of ``!@#$%^&*()-_=+.:;,?~|[]{}/``, the only
+    characters its password fields let anyone type (``inputFilter``).
+
+    Raises:
+        RinnaiValidationError: The app would refuse the password.
+    """
+    trimmed = password.strip()
+    if not _PASSWORD.fullmatch(trimmed) or not set(trimmed) <= _PASSWORD_CHARACTERS:
+        raise RinnaiValidationError(
+            "The password must be 8 to 30 letters, digits or the symbols "
+            "!@#$%^&*()-_=+.:;,?~|[]{}/, with at least one digit, as in the app"
+        )
+    return trimmed
+
+
+def checked_confirmation_code(code: str) -> str:
+    """Return an emailed code trimmed, if it is the app's six digits.
+
+    Raises:
+        RinnaiValidationError: The code is not six digits.
+    """
+    trimmed = code.strip()
+    if not _CONFIRMATION_CODE.fullmatch(trimmed):
+        raise RinnaiValidationError("The code must be the six digits emailed")
+    return trimmed
+
+
 def shown_country(stored: str | None) -> str | None:
     """Return a stored country as the app's screen shows it, and so saves it."""
     return _COUNTRY_NAMES.get(stored or "", stored)

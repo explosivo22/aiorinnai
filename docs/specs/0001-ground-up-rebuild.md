@@ -53,13 +53,13 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 
 ### Account flows (parity with the app)
 
-20. As a library user, I want to sign up a new **Account**, so that I can do everything the app's registration does.
-21. As a library user, I want to confirm a sign-up with the emailed code, so that a new **Account** can sign in.
-22. As a library user, I want to resend the confirmation code, so that I can recover from a lost email.
-23. As a library user, I want to start a forgotten-password reset, so that I can recover an **Account**.
-24. As a library user, I want to finish the reset with the code and a new password, so that I can sign in again.
-25. As a signed-in library user, I want to change my password, so that I can rotate it without the app.
-26. As a library user, I want each account flow to raise the same categorised errors as sign-in, so that I handle them the same way.
+20. As a library user, I want to sign up a new **Account**, so that I can do everything the app's registration does. ✅ slice 10
+21. As a library user, I want to confirm a sign-up with the emailed code, so that a new **Account** can sign in. ✅ slice 10
+22. As a library user, I want to resend the confirmation code, so that I can recover from a lost email. ✅ slice 10
+23. As a library user, I want to start a forgotten-password reset, so that I can recover an **Account**. ✅ slice 10
+24. As a library user, I want to finish the reset with the code and a new password, so that I can sign in again. ✅ slice 10
+25. As a signed-in library user, I want to change my password, so that I can rotate it without the app. ✅ slice 10
+26. As a library user, I want each account flow to raise the same categorised errors as sign-in, so that I handle them the same way. ✅ slice 10
 
 ### Reading Account and Water Heater state
 
@@ -207,6 +207,7 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
   - Connection and firmware status come from the shadow-by-serial GET.
   - Firmware Update is status only: the shadow-by-serial GET's `ota_upgrade`, read as the app reads it. Neither firmware POST is sent (slice 8).
   - Renaming sends `UpdateDevice` with the id and name only, and the Account profile `UpdateRinnaiUser` with the personal Save's eleven fields. No `MonitorByDealer` or `UpdateDealerMonitoring` is sent (slice 9).
+  - The account flows send Cognito's `SignUp`, `ConfirmSignUp`, `ResendConfirmationCode`, `ForgotPassword`, `ConfirmForgotPassword` and `ChangePassword` as the app's SDK does, sign-up then the app's `CreateRinnaiUser`, and a reset first the app's `GetUserByEmail` lookup. Every flow, sign-in included, checks the email, password and code as the app does before any I/O (slice 10).
   - The user agent is `aiorinnai/<version>`.
 - **Command payloads** are the app's, one to one:
   - **Temperature:** priority status plus the domestic temperature in °F.
@@ -256,7 +257,7 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
   7. Alerts (stories 72–77): landed. [Ticket](0001-ground-up-rebuild/issues/07-alerts.md).
   8. Firmware Update (stories 78–81): landed. [Ticket](0001-ground-up-rebuild/issues/08-firmware-update.md).
   9. Water Heater, Account and Dealer management (stories 82–85): landed. [Ticket](0001-ground-up-rebuild/issues/09-water-heater-account-and-dealer-management.md).
-  10. account flows (stories 20–26). [Ticket](0001-ground-up-rebuild/issues/10-account-flows.md).
+  10. account flows (stories 20–26): landed. [Ticket](0001-ground-up-rebuild/issues/10-account-flows.md).
   11. local client (stories 86–90). [Ticket](0001-ground-up-rebuild/issues/11-local-client.md).
   12. docs, smoke script and agent guidance (stories 101–104, 106, 108, 112). [Ticket](0001-ground-up-rebuild/issues/12-docs-smoke-script-and-agent-guidance.md).
 

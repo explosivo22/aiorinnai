@@ -29,6 +29,7 @@ ALLOWED: dict[tuple[str, str], str] = {
     ("test_client_alerts.py", "aiorinnai.graphql"): "names the operation sent",
     ("test_client_schedules.py", "aiorinnai.graphql"): "names the operation sent",
     ("test_client_management.py", "aiorinnai.graphql"): "names the operation sent",
+    ("test_client_account_flows.py", "aiorinnai.graphql"): "names the operation sent",
 }
 
 

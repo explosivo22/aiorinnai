@@ -44,7 +44,7 @@ App client id:          42iagb39nn9vukjmphb9tda8g8
 App client secret:      1qr15pqvv1plh1i318nbi8s8rahcd9ghdv79dhhgsv9mrj3hklmk   (public app constant shipped in the APK)
 Identity pool id:       us-east-1:40440ee3-8d00-432c-9e92-a5f9901eb044
 authenticationFlowType: USER_SRP_AUTH
-usernameAttributes:     []  (the username is the e-mail, passed as typed; GraphQL lookups lowercase it)
+usernameAttributes:     []  (the username is the e-mail, which every screen trims and lowercases first, §1.6)
 signupAttributes:       [EMAIL]; verificationMechanisms [EMAIL]; mfaConfiguration OFF
 passwordPolicyMinLength 8
 UserAgent (config):     "aws-amplify-cli/2.0"
@@ -107,7 +107,7 @@ Amplify Android 1.x signs in through `AWSMobileClient`, which runs the AWS Andro
 | TIMESTAMP | `SimpleDateFormat("EEE MMM d HH:mm:ss z yyyy", Locale.US)` in UTC: day not padded, zone printed `UTC` |
 | signature | `Base64(HMAC_SHA256(key, poolName ‖ USER_ID_FOR_SRP ‖ base64decode(SECRET_BLOCK) ‖ TIMESTAMP))` |
 
-**InitiateAuth** (`initiateUserSrpAuthRequest`): `AuthFlow USER_SRP_AUTH`, `AuthParameters` `USERNAME` = the email as typed, `SRP_A`, `SECRET_HASH` over the email, and `DEVICE_KEY` (the key remembered from Cognito device tracking; unset until a device is confirmed, and the library sends none).
+**InitiateAuth** (`initiateUserSrpAuthRequest`): `AuthFlow USER_SRP_AUTH`, `AuthParameters` `USERNAME` = the email as the login screen passes it (trimmed and lowercased, §1.6), `SRP_A`, `SECRET_HASH` over the email, and `DEVICE_KEY` (the key remembered from Cognito device tracking; unset until a device is confirmed, and the library sends none).
 
 **RespondToAuthChallenge** (`userSrpAuthRequest`): `ChallengeName` and `Session` from the challenge; `ChallengeResponses` `USERNAME` = the challenge's `USERNAME` (not the email), `PASSWORD_CLAIM_SECRET_BLOCK` (echoed), `PASSWORD_CLAIM_SIGNATURE`, `TIMESTAMP`, `SECRET_HASH` recomputed over the challenge's `USERNAME`, and `DEVICE_KEY` as above. The challenge's `USERNAME` is also the username every later refresh's `SECRET_HASH` uses (`updateInternalUsername`).
 
@@ -117,7 +117,11 @@ Amplify Android 1.x signs in through `AWSMobileClient`, which runs the AWS Andro
 
 Every flow calls Amplify Android 1.x `Amplify.Auth`, so the Cognito requests are Amplify's. Every email is trimmed and lowercased (`Locale.ROOT`) before use: on the registration, reset and login screens.
 
-**Password rule** (`ValidationHelper.isPasswordValid`, used by `validatePassword`, `validateNewPassword` and `validatePasswordLogin`): the trimmed password matches `^(?=.*?[0-9]).{8,30}$`, so 8 to 30 characters with at least one digit. The login screen applies it too, before it signs in.
+**Password rule** (`ValidationHelper.isPasswordValid`, used by `validatePassword`, `validateNewPassword` and `validatePasswordLogin`): the trimmed password matches `^(?=.*?[0-9]).{8,30}$`, so 8 to 30 characters with at least one digit. The login screen applies it too, before it signs in (`LoginViewModel.validateAndLogin`, which also checks the email by `validateEmailId`).
+
+**Password characters** (re-checked 2027-01-01): every password field has `ValidationHelper.inputFilter`, which drops any typed character that `isValidCharacter` refuses: it allows only ASCII letters, digits and `!@#$%^&*()-_=+.:;,?~|[]{}/` (`isSpecialCharacter`). The fields are `etPassword` on login (`LoginFragment`), `etPassword` and `etConfirmPassword` on registration (`UserRegistrationFirstStepFragment`), `etChooseNewPassword` and `etConfirmNewPassword` on the reset code screen (`EnterEmailCodeFragment`), and `etEnterOldPassword`, `etChooseNewPassword` and `etConfirmNewPassword` on Change Password (`ChangePasswordFragment`). So the app never sends a password with any other character, a space included.
+
+**Confirmation code**: six boxes in `fragment_enter_email_code.xml`, each `maxLength="1"` with `android:digits="0123456789"`, joined; `validateConfirmCode` wants six characters once trimmed.
 
 | Flow | App code | What it sends |
 |---|---|---|
@@ -125,9 +129,11 @@ Every flow calls Amplify Android 1.x `Amplify.Auth`, so the Cognito requests are
 | Account record | `UserRegistrationSecondStepViewModel.saveProfile`, run from the sign-up success observer (`UserRegistrationSecondStepFragment.userRegistrationStatus`) | `CreateRinnaiUser` with `email`, `firstname`, `lastname`, `street`, `city`, `state`, `country`, `zip`, `phone_country_code`, `phone` (each trimmed) and `roles: [EndUser]`. It goes straight after `signUp`, before the code is confirmed, with the AppSync API key. |
 | Confirm sign-up | `EnterEmailCodeViewModel.confirmSignUp` | `confirmSignUp(email, code)`; the code is the six digits joined. |
 | Resend code | `EnterEmailCodeViewModel.resendSignUpCode`, `RegistrationCompleteViewModel`, and `ServiceHelper.authLogin` on `UserNotConfirmedException` | `resendSignUpCode(email)`. |
-| Start reset | `ResetPasswordViewModel.resetPassword` (also the code screen's resend) | `resetPassword(email)`. |
+| Start reset | `ResetPasswordFragment.onClick` (`btnSend`), then `ResetPasswordViewModel.resetPassword` (also the code screen's resend) | First `GetUserByEmail(email, limit: 10)`: no items shows `user_not_exist` and sends nothing; a first item leads to `resetPassword(email)`. |
 | Finish reset | `EnterEmailCodeFragment` `btnReset`, then `EnterEmailCodeViewModel.confirmResetPassword` | `confirmResetPassword(newPassword, code)`, Amplify 1.x's order: the new password (trimmed) and the code; Amplify keeps the username from `resetPassword`. The screen checks the new password by the rule and against its confirmation. |
-| Change password | `ChangePasswordViewModel.updatePassword`, signed in | `updatePassword(oldPassword, newPassword)`; the screen checks the new password by the rule and against its confirmation. |
+| Change password | `ChangePasswordViewModel.updatePassword`, signed in | `updatePassword(oldPassword, newPassword)`. The screen (`ChangePasswordFragment.onClick`) checks, in order: the old password non-empty and equal to the one saved at login; the new one by the rule; its confirmation; the new one different from the old once both are trimmed (`isPasswordMatch`, `enter_passwords`). |
+
+**What the SDK sends** (`AWSMobileClient`, `CognitoUserPool.signUpInternal`, `CognitoUser`). Every flow but Change Password sends `ClientId`, `Username` = the email and `SecretHash` over it. `SignUp` adds `Password` and `UserAttributes` `[{Name: email, Value: email}]`; `ConfirmSignUp` adds `ConfirmationCode` and `ForceAliasCreation: false` (`AWSMobileClient._confirmSignUp`); `ResendConfirmationCode` and `ForgotPassword` add nothing; `ConfirmForgotPassword` adds `ConfirmationCode` and `Password`. `ChangePassword` (`changePasswordInternal`) sends only `PreviousPassword`, `ProposedPassword` and `AccessToken`. The SDK also attaches `UserContextData` (advanced security), `AnalyticsMetadata` (when Pinpoint is set up), `ClientMetadata` and, for sign-up, `ValidationData`; the library sends none of them, as its sign-in sends no `UserContextData` or `DEVICE_KEY`.
 
 Dead code, not app behaviour: `EnterEmailCodeFragment.confirmResetPassword()` confirms a reset with the fixed password `"NewPassword123"`, but only from `btnSend`, which the reset screen hides (`btnSend.setVisibility(8)` when `Common.confirmCode` is false). `ResetPasswordChooseNewFragment` (`reenter_password`), which calls `updatePassword`, has no navigation action leading to it.
 

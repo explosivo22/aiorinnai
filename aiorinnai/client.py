@@ -16,6 +16,7 @@ from aiorinnai.const import (
     SHADOW_API_URL,
 )
 from aiorinnai.errors import (
+    RinnaiAccountNotFoundError,
     RinnaiApiError,
     RinnaiError,
     RinnaiNotFoundError,
@@ -23,6 +24,7 @@ from aiorinnai.errors import (
 )
 from aiorinnai.graphql import (
     CREATE_DEVICE_SCHEDULE,
+    CREATE_RINNAI_USER,
     DELETE_DEVICE_SCHEDULE,
     DEVICE_BY_USER,
     ERROR_BY_DATE,
@@ -45,7 +47,10 @@ from aiorinnai.transport import Transport
 from aiorinnai.values import (
     TemperatureUnit,
     checked_account_details,
+    checked_confirmation_code,
     checked_duration,
+    checked_email,
+    checked_password,
     checked_recirculation_schedule,
     checked_temperature,
     checked_timezone,
@@ -171,9 +176,15 @@ class RinnaiClient:
         so saved tokens from the old client move to the current one. The
         password is used for this call only and never kept.
 
+        Checks both first, as the app's login screen does
+        (``LoginViewModel``): the email is trimmed and lowercased, and the
+        password trimmed, then held to the app's rule: 8 to 30 letters,
+        digits or the symbols ``!@#$%^&*()-_=+.:;,?~|[]{}/``, with at least
+        one digit. The app cannot sign in with any other password either.
+
         Raises:
-            RinnaiValidationError: ``email`` or ``password`` is empty; nothing
-                was sent.
+            RinnaiValidationError: The app would refuse the email or the
+                password; nothing was sent.
             RinnaiInvalidCredentialsError: The password is wrong.
             RinnaiAccountNotFoundError: No Account has this email.
             RinnaiAccountNotConfirmedError: The Account's email is unconfirmed.
@@ -183,9 +194,218 @@ class RinnaiClient:
             RinnaiConnectionError: Cognito could not be reached.
             RinnaiApiError: Cognito sent something the library cannot use.
         """
-        if not email or not password:
-            raise RinnaiValidationError("Sign-in needs an email and a password")
-        await self._auth.sign_in(email, password)
+        await self._auth.sign_in(checked_email(email), checked_password(password))
+
+    async def sign_up(
+        self,
+        email: str,
+        password: str,
+        *,
+        firstname: str,
+        lastname: str,
+        street: str,
+        city: str,
+        state: str,
+        country: str,
+        zip_code: str,
+        phone_country_code: str,
+        phone: str,
+    ) -> None:
+        """Create an Account, as the app's registration does.
+
+        Sends Cognito's ``SignUp`` with the email as the only attribute, then
+        the app's ``CreateRinnaiUser`` with the Account's details and the
+        ``EndUser`` role (``UserRegistrationSecondStepViewModel``). Cognito
+        then emails a code: confirm it with `confirm_sign_up` before signing
+        in. Nothing is signed in.
+
+        Every argument is checked first, as the app checks it: the email
+        and password as for `sign_in`, and the details as for
+        `update_account`. If ``CreateRinnaiUser`` fails after ``SignUp``
+        succeeded, the Account exists in Cognito without its record, as it
+        would after the same failure in the app.
+
+        Args:
+            email: The Account's email, which it signs in with.
+            password: Its password, as for `sign_in`.
+            firstname: The first name.
+            lastname: The last name.
+            street: The street address.
+            city: The city.
+            state: The state or province, by name, as the app's list names it.
+            country: The country, by name, such as ``United States``.
+            zip_code: The ZIP or postal code; saved as ``zip``.
+            phone_country_code: The dialling code, such as ``+1``.
+            phone: The phone number, of 10 digits.
+
+        Raises:
+            RinnaiValidationError: The app would refuse an argument; nothing
+                was sent.
+            RinnaiRateLimitError: Cognito is throttling sign-ups.
+            RinnaiConnectionError: Cognito or the Rinnai cloud could not be
+                reached.
+            RinnaiApiError: Cognito refused the sign-up, for instance because
+                the email already has an Account; or the Rinnai cloud refused
+                the Account's record, or did not confirm it.
+        """
+        address = checked_email(email)
+        secret = checked_password(password)
+        details = checked_account_details(
+            email=address,
+            firstname=firstname,
+            lastname=lastname,
+            street=street,
+            city=city,
+            state=state,
+            country=country,
+            zip_code=zip_code,
+            phone_country_code=phone_country_code,
+            phone=phone,
+        )
+        await self._auth.sign_up(address, secret)
+        data = await self._transport.graphql(
+            CREATE_RINNAI_USER,
+            {"input": {**details, "roles": [AccountRole.END_USER.value]}},
+        )
+        _confirmed(data, "createRinnaiUser", "the new Account's record")
+
+    async def confirm_sign_up(self, email: str, *, code: str) -> None:
+        """Confirm a new Account with the code Cognito emailed, as the app does.
+
+        Sends Cognito's ``ConfirmSignUp`` (``EnterEmailCodeViewModel``). The
+        Account can then sign in.
+
+        Args:
+            email: The Account's email, as for `sign_in`.
+            code: The six digits emailed; trimmed, as the app trims them.
+
+        Raises:
+            RinnaiValidationError: The app would refuse the email, or the
+                code is not six digits; nothing was sent.
+            RinnaiAccountNotFoundError: No Account has this email.
+            RinnaiInvalidCredentialsError: Cognito refused to confirm the
+                Account, as it does one already confirmed.
+            RinnaiRateLimitError: Cognito is throttling the attempts.
+            RinnaiConnectionError: Cognito could not be reached.
+            RinnaiApiError: Cognito refused the code as wrong or expired
+                (``CodeMismatchException``, ``ExpiredCodeException``), or sent
+                something the library cannot use.
+        """
+        await self._auth.confirm_sign_up(
+            checked_email(email), checked_confirmation_code(code)
+        )
+
+    async def resend_confirmation_code(self, email: str) -> None:
+        """Email a new Account's confirmation code again, as the app does.
+
+        Sends Cognito's ``ResendConfirmationCode``, as the app's code screen
+        and its sign-in of an unconfirmed Account do
+        (``EnterEmailCodeViewModel``, ``ServiceHelper.authLogin``).
+
+        Args:
+            email: The Account's email, as for `sign_in`.
+
+        Raises:
+            RinnaiValidationError: The app would refuse the email; nothing was
+                sent.
+            RinnaiAccountNotFoundError: No Account has this email.
+            RinnaiRateLimitError: Cognito is throttling the requests.
+            RinnaiConnectionError: Cognito could not be reached.
+            RinnaiApiError: Cognito refused, as it does for an Account
+                already confirmed, or sent something the library cannot use.
+        """
+        await self._auth.resend_confirmation_code(checked_email(email))
+
+    async def start_password_reset(self, email: str) -> None:
+        """Start resetting a forgotten password, as the app's reset screen does.
+
+        First looks the Account's record up by its email, as
+        ``ResetPasswordFragment`` does, and refuses an email with none; then
+        sends Cognito's ``ForgotPassword``, which emails a code. Finish with
+        `finish_password_reset`.
+
+        Args:
+            email: The Account's email, as for `sign_in`.
+
+        Raises:
+            RinnaiValidationError: The app would refuse the email; nothing was
+                sent.
+            RinnaiAccountNotFoundError: The Rinnai cloud has no record of an
+                Account with this email, or Cognito has no such Account.
+            RinnaiRateLimitError: Cognito is throttling the requests.
+            RinnaiConnectionError: Cognito or the Rinnai cloud could not be
+                reached.
+            RinnaiApiError: Cognito refused, or either sent something the
+                library cannot use.
+        """
+        address = checked_email(email)
+        if not await self._account_records(address):
+            # The app says "user not exist" and sends no reset.
+            raise RinnaiAccountNotFoundError("No Account has this email")
+        await self._auth.forgot_password(address)
+
+    async def finish_password_reset(
+        self, email: str, *, code: str, new_password: str
+    ) -> None:
+        """Finish a password reset with the emailed code, as the app does.
+
+        Sends Cognito's ``ConfirmForgotPassword`` (``EnterEmailCodeFragment``,
+        ``EnterEmailCodeViewModel.confirmResetPassword``). Sign in with the
+        new password afterwards; tokens the client holds are not changed.
+
+        Args:
+            email: The Account's email, as for `start_password_reset`.
+            code: The six digits emailed; trimmed, as the app trims them.
+            new_password: The new password, as for `sign_in`.
+
+        Raises:
+            RinnaiValidationError: The app would refuse the email, the code
+                or the password; nothing was sent.
+            RinnaiAccountNotFoundError: No Account has this email.
+            RinnaiRateLimitError: Cognito is throttling the attempts.
+            RinnaiConnectionError: Cognito could not be reached.
+            RinnaiApiError: Cognito refused the code as wrong or expired, or
+                the password, or sent something the library cannot use.
+        """
+        await self._auth.confirm_forgot_password(
+            checked_email(email),
+            checked_confirmation_code(code),
+            checked_password(new_password),
+        )
+
+    async def change_password(self, *, old_password: str, new_password: str) -> None:
+        """Change the signed-in Account's password, as the app's screen does.
+
+        Sends Cognito's ``ChangePassword`` with the Account's access token
+        (``ChangePasswordViewModel.updatePassword``), refreshing the tokens
+        first when they are about to expire. The tokens stay valid.
+
+        Args:
+            old_password: The current password, as for `sign_in`.
+            new_password: The new one, as for `sign_in`, and different from
+                the current one once both are trimmed, as the app requires.
+
+        Raises:
+            RinnaiValidationError: The app would refuse a password, or the
+                new one is the old one; nothing was sent.
+            RinnaiInvalidCredentialsError: The old password is wrong, or the
+                tokens were refused; sign in again.
+            RinnaiAuthenticationError: The client has no tokens: sign in
+                first.
+            RinnaiRateLimitError: Cognito is throttling the attempts.
+            RinnaiConnectionError: Cognito could not be reached.
+            RinnaiApiError: Cognito refused the new password, or sent
+                something the library cannot use.
+        """
+        old = checked_password(old_password)
+        new = checked_password(new_password)
+        if new == old:
+            # ChangePasswordFragment: "The New Password Must be Different From
+            # the Old Password" (isPasswordMatch, on trimmed text).
+            raise RinnaiValidationError(
+                "The new password must differ from the old one, as in the app"
+            )
+        await self._auth.change_password(old, new)
 
     async def get_account(self) -> Account:
         """Fetch the signed-in Account.
@@ -200,16 +420,19 @@ class RinnaiClient:
             RinnaiApiError: The cloud sent GraphQL errors or a response the
                 library cannot read.
         """
-        email = (await self._auth.email()).lower()
-        records = await self._items(
+        records = await self._account_records((await self._auth.email()).lower())
+        if not records:
+            raise RinnaiNotFoundError("Rinnai cloud has no record of the Account")
+        return parse(Account, records[0], "an Account")
+
+    async def _account_records(self, email: str) -> list[JSONObject]:
+        """Look an Account's records up by its lowercased email, as the app does."""
+        return await self._items(
             GET_USER_BY_EMAIL,
             {"email": email, "limit": 10},
             "getUserByEmail",
             "an Account",
         )
-        if not records:
-            raise RinnaiNotFoundError("Rinnai cloud has no record of the Account")
-        return parse(Account, records[0], "an Account")
 
     async def get_water_heaters(self) -> list[WaterHeater]:
         """Fetch every Water Heater of the Account, for one coordinator poll.

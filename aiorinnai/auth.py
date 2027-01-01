@@ -341,6 +341,130 @@ class Auth(TokenSource):
             _LOGGER.debug("Signed in through app client %s", CLIENT_ID)
             await self._notify()
 
+    async def sign_up(self, email: str, password: str) -> None:
+        """Send Cognito's ``SignUp``, as the app's registration does.
+
+        The email is the username and the only attribute
+        (``AuthSignUpOptions.userAttribute(email, email)``). Signs nothing in.
+
+        Raises:
+            RinnaiAuthenticationError: As for `sign_in`.
+            RinnaiConnectionError: As for `sign_in`.
+            RinnaiApiError: Cognito refused the sign-up, for instance because
+                the email already has an Account, or sent something the
+                library cannot use.
+        """
+        await self._call(
+            "SignUp",
+            {
+                **self._identified(email),
+                "Password": password,
+                "UserAttributes": [{"Name": "email", "Value": email}],
+            },
+        )
+
+    async def confirm_sign_up(self, email: str, code: str) -> None:
+        """Send Cognito's ``ConfirmSignUp`` with the emailed code.
+
+        ``ForceAliasCreation`` is false, as ``AWSMobileClient`` sends it.
+
+        Raises:
+            RinnaiAuthenticationError: As for `sign_in`.
+            RinnaiConnectionError: As for `sign_in`.
+            RinnaiApiError: Cognito refused the code, or sent something the
+                library cannot use.
+        """
+        await self._call(
+            "ConfirmSignUp",
+            {
+                **self._identified(email),
+                "ConfirmationCode": code,
+                "ForceAliasCreation": False,
+            },
+        )
+
+    async def resend_confirmation_code(self, email: str) -> None:
+        """Send Cognito's ``ResendConfirmationCode``.
+
+        Raises:
+            RinnaiAuthenticationError: As for `sign_in`.
+            RinnaiConnectionError: As for `sign_in`.
+            RinnaiApiError: Cognito refused, or sent something the library
+                cannot use.
+        """
+        await self._call("ResendConfirmationCode", self._identified(email))
+
+    async def forgot_password(self, email: str) -> None:
+        """Send Cognito's ``ForgotPassword``, which emails a reset code.
+
+        Raises:
+            RinnaiAuthenticationError: As for `sign_in`.
+            RinnaiConnectionError: As for `sign_in`.
+            RinnaiApiError: Cognito refused, or sent something the library
+                cannot use.
+        """
+        await self._call("ForgotPassword", self._identified(email))
+
+    async def confirm_forgot_password(
+        self, email: str, code: str, new_password: str
+    ) -> None:
+        """Send Cognito's ``ConfirmForgotPassword`` with the code and new password.
+
+        Raises:
+            RinnaiAuthenticationError: As for `sign_in`.
+            RinnaiConnectionError: As for `sign_in`.
+            RinnaiApiError: Cognito refused the code or the password, or sent
+                something the library cannot use.
+        """
+        await self._call(
+            "ConfirmForgotPassword",
+            {
+                **self._identified(email),
+                "ConfirmationCode": code,
+                "Password": new_password,
+            },
+        )
+
+    async def change_password(self, old_password: str, new_password: str) -> None:
+        """Send Cognito's ``ChangePassword`` with a current access token.
+
+        As ``CognitoUser.changePasswordInternal``: the access token names the
+        Account and its app client, so no secret hash goes with it. Tokens
+        within 5 minutes of expiry are refreshed first, as for `id_token`.
+
+        Raises:
+            RinnaiAuthenticationError: There are no tokens, a refresh was
+                refused, or Cognito refused the old password or the token.
+            RinnaiConnectionError: As for `id_token`.
+            RinnaiApiError: Cognito refused the new password, or sent
+                something the library cannot use.
+        """
+        await self.id_token()
+        await self._call(
+            "ChangePassword",
+            {
+                "PreviousPassword": old_password,
+                "ProposedPassword": new_password,
+                "AccessToken": self._require()["access_token"],
+            },
+        )
+
+    @staticmethod
+    def _identified(email: str) -> JSONObject:
+        """Name the Account to Cognito as the app's SDK does for every flow.
+
+        ``CognitoUserPool`` and ``CognitoUser`` send the current app client,
+        the email as the username and the secret hash over it. The library
+        sends none of the SDK's optional extras, as `sign_in` sends none:
+        ``UserContextData`` (advanced security), ``AnalyticsMetadata``
+        (Pinpoint), ``ClientMetadata`` and ``ValidationData``.
+        """
+        return {
+            "ClientId": CLIENT_ID,
+            "SecretHash": secret_hash(email, CLIENT_ID, CLIENT_SECRET),
+            "Username": email,
+        }
+
     @override
     async def id_token(self) -> str:
         """Return the ID token, refreshing first if it expires within 5 minutes.

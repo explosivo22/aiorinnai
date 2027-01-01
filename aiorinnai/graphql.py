@@ -207,3 +207,14 @@ UPDATE_RINNAI_USER: Final = (
     "terms_email_sent_at terms_token roles app_version createdAt updatedAt devices "
     "{ nextToken } } }"
 )
+
+
+CREATE_RINNAI_USER: Final = (
+    "mutation CreateRinnaiUser($input: CreateRinnaiUserInput!, $condition: "
+    "ModelRinnaiUserConditionInput) { createRinnaiUser(input: $input, condition: "
+    "$condition) { id name email admin approved confirmed aws_confirm imported "
+    "country city state street zip company username firstname lastname "
+    "phone_country_code phone primary_contact terms_accepted terms_accepted_at "
+    "terms_email_sent_at terms_token roles app_version createdAt updatedAt devices "
+    "{ nextToken } } }"
+)

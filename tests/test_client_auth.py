@@ -19,7 +19,6 @@ from aiorinnai.srp import SrpSession
 from tests.test_srp import (
     A_HEX,
     B_HEX,
-    PASSWORD,
     RANDOM,
     SALT,
     SECRET_BLOCK,
@@ -42,8 +41,12 @@ if TYPE_CHECKING:
     from aiorinnai.transport import JSONObject
 
 COGNITO = "https://cognito-idp.us-east-1.amazonaws.com/"
-EMAIL = "Someone@Example.com"
-SECRET_HASH_EMAIL = "iybuwZwk5F7wP+ioS/aOQqpTCmm/4POV+FqXqxUo16I="  # noqa: S105  # known answer
+# Typed as a user might; the app trims and lowercases it (LoginViewModel).
+EMAIL = " Someone@Example.com "
+USERNAME = "someone@example.com"
+# One the app accepts: 8 to 30 of inputFilter's characters, with a digit.
+PASSWORD = "Rinnai-pass1"  # noqa: S105  # a test value, not a credential
+SECRET_HASH_EMAIL = "3FLhxCLwYyeFpReB2z2YvQgTF72exN14qdGwBBIwTY4="  # noqa: S105  # known answer, over USERNAME
 SECRET_HASH_USER_ID = "6MF99IS9H0sagtzfcVDKJFNGK8KrkjkVA+v/XG4yuNs="  # noqa: S105  # known answer
 SIGNED_IN_ID_TOKEN = id_token(name="signed-in")
 
@@ -108,7 +111,8 @@ async def test_sign_in_sends_the_apps_srp_exchange(
 ) -> None:
     challenge_then(mock, SIGNED_IN)
 
-    await client(session).sign_in(EMAIL, PASSWORD)
+    # The app trims the password too (LoginFragment), and signs with that.
+    await client(session).sign_in(EMAIL, f" {PASSWORD} ")
 
     (initiate, initiate_body), (respond, respond_body) = cognito_calls(mock)
     assert (initiate, respond) == ("InitiateAuth", "RespondToAuthChallenge")
@@ -116,7 +120,7 @@ async def test_sign_in_sends_the_apps_srp_exchange(
         "AuthFlow": "USER_SRP_AUTH",
         "ClientId": CURRENT_CLIENT_ID,
         "AuthParameters": {
-            "USERNAME": EMAIL,
+            "USERNAME": USERNAME,
             "SRP_A": A_HEX,
             "SECRET_HASH": SECRET_HASH_EMAIL,
         },
@@ -317,8 +321,17 @@ async def test_sign_in_moves_old_client_tokens_to_the_current_client(
     assert rinnai.tokens["client_id"] == CURRENT_CLIENT_ID
 
 
-@pytest.mark.parametrize(("email", "password"), [("", PASSWORD), (EMAIL, "")])
-async def test_sign_in_refuses_an_empty_credential_before_sending(
+@pytest.mark.parametrize(
+    ("email", "password"),
+    [
+        ("", PASSWORD),
+        ("someone", PASSWORD),
+        (EMAIL, ""),
+        (EMAIL, "Rinnai-pass"),  # no digit
+        (EMAIL, "correct horse battery staple1"),  # inputFilter refuses a space
+    ],
+)
+async def test_sign_in_refuses_credentials_the_app_refuses_before_sending(
     mock: aioresponses, session: aiohttp.ClientSession, email: str, password: str
 ) -> None:
     with pytest.raises(aiorinnai.RinnaiValidationError):
@@ -359,7 +372,7 @@ async def test_a_wrong_password_raises_the_invalid_credentials_error(
     rinnai = client(session)
 
     with pytest.raises(aiorinnai.RinnaiInvalidCredentialsError):
-        await rinnai.sign_in(EMAIL, "wrong password")
+        await rinnai.sign_in(EMAIL, "Wrong-pass1")
 
     assert rinnai.tokens is None
 
