@@ -12,4 +12,6 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table. This repo tracks work locally, so "applying a label" means setting the `Status: <label>` line near the top of the spec or ticket file; never create GitHub labels.
 
+A ticket whose stories describe Rinnai API behaviour gets `ready-for-agent` only after it is checked against the decompiled app (`CODING_STANDARDS.md` §5.2 rule 9): what the app does is written into `docs/reference/`, the ticket carries a `Checked against app <version>: <section>` line, and every place the stories and the app disagree is a question for the maintainer, answered in the ticket as a decision. Until then it stays `needs-triage`.
+
 Edit the "Label in our tracker" column to match whatever vocabulary you actually use.

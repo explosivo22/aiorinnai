@@ -113,6 +113,26 @@ Amplify Android 1.x signs in through `AWSMobileClient`, which runs the AWS Andro
 
 **SECRET_HASH** (`CognitoSecretHash.getSecretHash`): `Base64(HMAC_SHA256(key=client_secret, msg=username ‖ client_id))`, UTF-8; null when the client has no secret.
 
+### 1.6 Account flows [C] (re-checked in the decompiled APK 2027-01-01; `features/common/authentication/`, `features/common/sidemenu/viewmodel/ChangePasswordViewModel`)
+
+Every flow calls Amplify Android 1.x `Amplify.Auth`, so the Cognito requests are Amplify's. Every email is trimmed and lowercased (`Locale.ROOT`) before use: on the registration, reset and login screens.
+
+**Password rule** (`ValidationHelper.isPasswordValid`, used by `validatePassword`, `validateNewPassword` and `validatePasswordLogin`): the trimmed password matches `^(?=.*?[0-9]).{8,30}$`, so 8 to 30 characters with at least one digit. The login screen applies it too, before it signs in.
+
+| Flow | App code | What it sends |
+|---|---|---|
+| Sign up | `UserRegistrationSecondStepViewModel.registration` | `signUp(email, password, AuthSignUpOptions.userAttribute(email, email))`: the email is the only attribute. |
+| Account record | `UserRegistrationSecondStepViewModel.saveProfile`, run from the sign-up success observer (`UserRegistrationSecondStepFragment.userRegistrationStatus`) | `CreateRinnaiUser` with `email`, `firstname`, `lastname`, `street`, `city`, `state`, `country`, `zip`, `phone_country_code`, `phone` (each trimmed) and `roles: [EndUser]`. It goes straight after `signUp`, before the code is confirmed, with the AppSync API key. |
+| Confirm sign-up | `EnterEmailCodeViewModel.confirmSignUp` | `confirmSignUp(email, code)`; the code is the six digits joined. |
+| Resend code | `EnterEmailCodeViewModel.resendSignUpCode`, `RegistrationCompleteViewModel`, and `ServiceHelper.authLogin` on `UserNotConfirmedException` | `resendSignUpCode(email)`. |
+| Start reset | `ResetPasswordViewModel.resetPassword` (also the code screen's resend) | `resetPassword(email)`. |
+| Finish reset | `EnterEmailCodeFragment` `btnReset`, then `EnterEmailCodeViewModel.confirmResetPassword` | `confirmResetPassword(newPassword, code)`, Amplify 1.x's order: the new password (trimmed) and the code; Amplify keeps the username from `resetPassword`. The screen checks the new password by the rule and against its confirmation. |
+| Change password | `ChangePasswordViewModel.updatePassword`, signed in | `updatePassword(oldPassword, newPassword)`; the screen checks the new password by the rule and against its confirmation. |
+
+Dead code, not app behaviour: `EnterEmailCodeFragment.confirmResetPassword()` confirms a reset with the fixed password `"NewPassword123"`, but only from `btnSend`, which the reset screen hides (`btnSend.setVisibility(8)` when `Common.confirmCode` is false). `ResetPasswordChooseNewFragment` (`reenter_password`), which calls `updatePassword`, has no navigation action leading to it.
+
+The Dealer's registration (`ProUserRegistrationSecondStepViewModel`) signs up the same way but adds Salesforce calls; it is out of scope with the rest of the Dealer's screens (§3.2).
+
 ## 2. Endpoints
 
 ### 2.1 AppSync GraphQL [C]
