@@ -1,6 +1,6 @@
 # Slice 10: account flows
 
-Status: needs-triage
+Status: resolved
 
 Spec: [0001](../../0001-ground-up-rebuild.md), Delivery item 10.
 
@@ -25,7 +25,6 @@ Checked against app 5.1.1: apk-5.1.1.md §1.6 (2027-01-01). Every story has a fl
   - Story 26: Cognito's codes map as for sign-in, through the same table. The flows' own codes (`CodeMismatchException`, `ExpiredCodeException`, `UsernameExistsException`, `InvalidPasswordException`) are `RinnaiApiError` naming the code, as the error tree has no category for them. Cognito answers an already confirmed Account's `ConfirmSignUp` with `NotAuthorizedException`, so that is `RinnaiInvalidCredentialsError`.
   - `CreateRinnaiUser` succeeds when it returns the record, as slice 9's mutations do. If it fails after `SignUp`, the Cognito Account exists without a record, as in the app.
 - Review: every flow's `Raises:` names the sign-in errors Cognito's shared codes raise; each email flow has a test that a bad email sends nothing. The reset lookup decides on the first page, as the app does (`get_account` still reads every page, story 29), and `ForgotPassword`'s `InvalidParameterException` is `RinnaiAccountNotConfirmedError`, as `ResetPasswordFragment.resetPasswordObserve` reads it; other flows keep it an API error.
-- **Open for the maintainer (why this ticket is back to needs-triage):** two departures from the app landed without a decision (CODING_STANDARDS.md §5.2 rule 9).
-  1. Like `sign_in`, the flows send none of the SDK's optional extras: `UserContextData` (advanced security), `AnalyticsMetadata` (Pinpoint), `ClientMetadata` and sign-up's `ValidationData`.
-  2. Change Password: the app sends the password saved at login as `PreviousPassword`, and refuses without sending when the typed old password differs from it. The library keeps no password, so it sends the typed one and lets Cognito's `NotAuthorizedException` (`RinnaiInvalidCredentialsError`) refuse a wrong one.
+- **Decision (maintainer, 2027-01-01): the flows send none of the SDK's optional extras, as `sign_in` sends none.** `UserContextData` (advanced security), `AnalyticsMetadata` (Pinpoint), `ClientMetadata` and sign-up's `ValidationData` are left out. The live tests check that Cognito accepts the requests without them.
+- **Decision (maintainer, 2027-01-01): Change Password sends the typed old password.** The app sends the password saved at login as `PreviousPassword`, and refuses without sending when the typed old password differs from it. The library keeps no password, so it sends the typed one, and Cognito's `NotAuthorizedException` (`RinnaiInvalidCredentialsError`) refuses a wrong one.
 - **Open for the live tests:** that Cognito accepts each flow's request without `UserContextData`, and the codes it answers each failure with.
