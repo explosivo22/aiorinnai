@@ -146,11 +146,11 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
 
 ### Local network control
 
-86. As an integration developer, I want a local client that talks to a **Water Heater** over the LAN without the cloud, so that control works when the internet is down.
-87. As an integration developer, I want the local client to give status and system info as the same kind of typed models, so that entities don't care which path filled them.
-88. As an integration developer, I want the local client to offer the same commands (temperature, **Recirculation**, **Vacation Mode**, on/off, **Maintenance Retrieval**), with the same names and validation, so that switching paths is trivial.
-89. As an integration developer, I want local failures to raise the same error categories (connection, API, validation), so that error handling is shared.
-90. As an integration developer, I want a quick local connection test, so that a config flow can check the host.
+86. As an integration developer, I want a local client that talks to a **Water Heater** over the LAN without the cloud, so that control works when the internet is down. ✅ slice 11 (`RinnaiLocalClient`)
+87. As an integration developer, I want the local client to give status and system info as the same kind of typed models, so that entities don't care which path filled them. ✅ slice 11 for status (`LocalWaterHeater` holds `WaterHeaterInfo` and `WaterHeaterShadow`); system info is raw only until a real reply is captured (`LocalSystemInfo`, see slice 11)
+88. As an integration developer, I want the local client to offer the same commands (temperature, **Recirculation**, **Vacation Mode**, on/off, **Maintenance Retrieval**), with the same names and validation, so that switching paths is trivial. ✅ slice 11 (the commands take the `LocalWaterHeater` and send the cloud client's settings; see slice 11)
+89. As an integration developer, I want local failures to raise the same error categories (connection, API, validation), so that error handling is shared. ✅ slice 11
+90. As an integration developer, I want a quick local connection test, so that a config flow can check the host. ✅ slice 11 (`check_connection`)
 
 ### Transport behaviour
 
@@ -258,7 +258,7 @@ A clean, ground-up rewrite released as 0.6.0. It is a deliberate breaking change
   8. Firmware Update (stories 78–81): landed. [Ticket](0001-ground-up-rebuild/issues/08-firmware-update.md).
   9. Water Heater, Account and Dealer management (stories 82–85): landed. [Ticket](0001-ground-up-rebuild/issues/09-water-heater-account-and-dealer-management.md).
   10. account flows (stories 20–26): landed. [Ticket](0001-ground-up-rebuild/issues/10-account-flows.md).
-  11. local client (stories 86–90). [Ticket](0001-ground-up-rebuild/issues/11-local-client.md).
+  11. local client (stories 86–90): landed. [Ticket](0001-ground-up-rebuild/issues/11-local-client.md).
   12. docs, smoke script and agent guidance (stories 101–104, 106, 108, 112). [Ticket](0001-ground-up-rebuild/issues/12-docs-smoke-script-and-agent-guidance.md).
 
 ## Testing Decisions

@@ -1,0 +1,37 @@
+list
+                                 model:  'RUR199iN' {93m}
+               module_firmware_version:  '238' {93m}
+                  heater_serial_number:  'ABC1234567' {93m}
+                  domestic_temperature:  120 (0x78) {2m}
+              set_domestic_temperature:  +120 (0x78) {2m}
+          minimum_domestic_temperature:  98 (0x62) {93m}
+          maximum_domestic_temperature:  140 (0x8c) {93m}
+                   set_priority_status:  true {2m}
+                       priority_status:  true {2m}
+                   domestic_combustion:  false {1m}
+                 set_operation_enabled:  true {93m}
+                     operation_enabled:  true {2h}
+             set_recirculation_enabled:  false {10m}
+                 recirculation_enabled:  false {10m}
+                recirculation_duration:  15 (0xf) {10m}
+                      schedule_holiday:  +false {70d}
+                      schedule_enabled:  true {70d}
+              do_maintenance_retrieval:  false {5m}
+               m01_water_flow_rate_raw:  23 (0x17) {1m}
+                m02_outlet_temperature:  119 (0x77) {1m}
+              m03_combustion_hours_raw:  12 (0xc) {5m}
+                 m04_combustion_cycles:  3456 (0xd80) {5m}
+                     m05_fan_frequency:  0 (0x0) {1m}
+       m07_water_flow_control_position:  1 (0x1) {1m}
+                 m08_inlet_temperature:  58 (0x3a) {1m}
+                       m09_fan_current:  0 (0x0) {1m}
+ m11_heat_exchanger_outlet_temperature:  121 (0xb) {1m}
+             m12_bypass_servo_position:  45 (0x2d) {1m}
+                        m19_pump_hours:  7 (0x7) {5m}
+                       m20_pump_cycles:  890 (0x37a) {5m}
+               m21_exhaust_temperature:  101 (0x65) {1m}
+                            error_code:  null {93m}
+                          warning_code:  null {93m}
+                             wifi_ssid:  'Home Net' {93m}
+                  wifi_signal_strength:  -61 {1m}
+                temperature_table:  'A' {93m}

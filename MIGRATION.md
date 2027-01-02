@@ -222,6 +222,40 @@ New in 0.6.0; 0.5.1 had none. Each does what the app's own screen does (docs/ref
 
 They raise the same errors as `sign_in` for the same Cognito codes. A wrong or expired code (`CodeMismatchException`, `ExpiredCodeException`), an email that already has an Account (`UsernameExistsException`) and a password Cognito refuses raise `RinnaiApiError` naming the code.
 
+### Local control
+
+New in the library: `RinnaiLocalClient` replaces the integration's own `custom_components/rinnai/local.py`, which can then be deleted. It talks to the Module's console on TCP port 9798, needs no Account, and keeps nothing between calls: each call opens its own connection, sends one command on it, and closes it. The official app has no LAN control (docs/reference/apk-5.1.1.md §2.5), so this follows `local.py`.
+
+| `local.py` | 0.6.0 |
+|---|---|
+| `RinnaiLocalClient(host)` | `RinnaiLocalClient(host, *, port=9798, request_timeout=10.0)`; the timeout covers one command, from connecting to the end of its reply |
+| `await local.get_status()`: a `dict`, or `None` on any failure | `await local.get_status()`: a `LocalWaterHeater`, with `info` (`WaterHeaterInfo`) and `shadow` (`WaterHeaterShadow`) read from the same `list` reply, and every property as sent in `raw`. It raises on failure. |
+| `await local.get_sysinfo()`: a `dict`, or `None` | `await local.get_system_info()`: a `LocalSystemInfo`, whose `raw` is the JSON object as sent; it has no typed fields until a real reply shows the keys |
+| `await local.test_connection()`: `True` or `False` | `await local.check_connection()`: returns `None`, or raises `RinnaiConnectionError` when nothing answers and `RinnaiApiError` when something other than the console does. In the config flow, show "cannot connect" for both. |
+| `await local.set_temperature(120)` | `await local.set_temperature(status, temperature=120)`; one of `status.temperature_options`, or a Celsius option, as for the cloud. Sends `set_priority_status true` first, as the cloud command's payload does. |
+| `await local.start_recirculation(5)` | `await local.start_recirculation(status, duration=5)`, or `start_recirculation(status)` to keep the duration set. With a duration it sets it first, as `set_recirculation_duration` does, and starts nothing if that fails. |
+| none | `await local.set_recirculation_duration(status, duration=5)`: the duration, then Recirculation off, as the cloud command does. |
+| `await local.stop_recirculation()` | `await local.stop_recirculation(status)` |
+| `await local.enable_vacation_mode()`, `disable_vacation_mode()` | `await local.set_vacation_mode(status, enabled=True)` or `False`; off also sends `schedule_enabled true`, as the cloud command does |
+| `await local.turn_on()`, `turn_off()` | `await local.set_operation_enabled(status, enabled=True)` or `False` |
+| `await local.do_maintenance_retrieval()` | `await local.request_maintenance_retrieval(status)` |
+| `True` or `False` from each command | `None`; a command the console does not confirm, naming the property and the value sent, raises `RinnaiApiError`, and nothing after it is sent |
+
+Each command takes the `LocalWaterHeater` from `get_status`, as the cloud commands take a `WaterHeater`, and checks its arguments in the same way before anything is sent. `recirculation_duration_options` is always the Control-R set, 5, 15, 30, 60, 120, 240 and 360: the console lists no Module model.
+
+**What changes in the data.**
+
+- Numbers the console sends are read as strictly as the cloud's: `12.5` for a whole-number reading raises `RinnaiApiError`, where `local.py` made it a float.
+- A `null` `set_domestic_temperature` stays `None`; `local.py` put `domestic_temperature` in its place.
+- The leading `+` some values carry is dropped, as `local.py` dropped it; a quoted value keeps its spaces, where `local.py` kept only its first word.
+- `local.py`'s keys are `info` and `shadow` field names, so the entity code that read `_local_data[key]` reads the same field of `status.info` or `status.shadow`. Keys neither model has, such as `domestic_combustion`, `wifi_channel_frequency` or `temperature_table`, are in `status.raw`. Redact `SENSITIVE_KEYS` from it for diagnostics: `heater_serial_number`, `wifi_ssid` and `local_ip` are among them.
+
+**Errors.** Every failure raises the cloud client's categories, never `None` or `False`: `RinnaiConnectionError` when the console cannot be reached, resets before answering, closes without answering or takes longer than `request_timeout`; `RinnaiApiError` when it answers something unusable; `RinnaiValidationError` for an argument, before anything is sent. The hybrid mode's "any local failure falls back to cloud" can catch `RinnaiConnectionError` and `RinnaiApiError`; a `RinnaiValidationError` would fail on the cloud too.
+
+**Timing, as in `local.py`.** The client waits up to 2 seconds for the console's greeting before sending, and a reply ends when the console closes the connection, confirms the command, sends a whole `sysinfo` object, or is quiet for 2 seconds. So a `list` from a console that keeps the connection open takes 2 seconds longer than its reply.
+
+**Unverified until tried on a real Module:** that the console accepts `set_priority_status` and `schedule_enabled`, which `local.py` never sent.
+
 ### Errors
 
 Import every error from `aiorinnai`, never from a submodule. Every error derives from `RinnaiError`.

@@ -41,11 +41,14 @@ from aiorinnai.errors import (
     RinnaiRateLimitError,
     RinnaiValidationError,
 )
+from aiorinnai.local import RinnaiLocalClient
 from aiorinnai.models import (
     SENSITIVE_KEYS,
     Account,
     AccountRole,
     AlertHistoryEntry,
+    LocalSystemInfo,
+    LocalWaterHeater,
     ModuleModel,
     ModuleStatus,
     RecirculationSchedule,
@@ -64,6 +67,8 @@ __all__ = [
     "Alert",
     "AlertHistoryEntry",
     "AlertKind",
+    "LocalSystemInfo",
+    "LocalWaterHeater",
     "ModuleModel",
     "ModuleStatus",
     "RecirculationSchedule",
@@ -75,6 +80,7 @@ __all__ = [
     "RinnaiConnectionError",
     "RinnaiError",
     "RinnaiInvalidCredentialsError",
+    "RinnaiLocalClient",
     "RinnaiNotFoundError",
     "RinnaiPasswordResetRequiredError",
     "RinnaiRateLimitError",

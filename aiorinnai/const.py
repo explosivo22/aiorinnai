@@ -21,6 +21,10 @@ GRAPHQL_API_KEY: Final = "da2-dm2g4rqvjbaoxcpo4eccs3k5he"  # public: shipped in 
 # (docs/reference/apk-5.1.1.md §2.2). It takes the ID token as Bearer.
 SHADOW_API_URL: Final = "https://prod.iotapi-rinnai.us/old"
 
+# The Module's LAN console (spec 0001, Local client). Not the app's: it has
+# no LAN control (docs/reference/apk-5.1.1.md §2.5); the integration's port.
+LOCAL_PORT: Final = 9798
+
 DEFAULT_REQUEST_TIMEOUT: Final = 10.0  # seconds; the app's OkHttp default
 DEFAULT_CONNECTION_RETRIES: Final = 1
 

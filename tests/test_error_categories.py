@@ -4,6 +4,7 @@ Each ``tests/test_client_*.py`` that tests requests keeps a ``REQUESTS`` table,
 keyed by the method's name, that drives its tests of refused statuses and of a
 lost connection. A new public method of ``RinnaiClient`` fails this test until
 it is in one of those tables, or in ``EXEMPT`` with the reason.
+``tests/test_local_client.py`` keeps one for `RinnaiLocalClient`.
 """
 
 from __future__ import annotations
@@ -39,11 +40,11 @@ def tables() -> dict[str, dict[str, Callable[..., object]]]:
     return found
 
 
-def request_methods() -> set[str]:
-    """Return the public coroutine methods of RinnaiClient."""
+def request_methods(client: type = aiorinnai.RinnaiClient) -> set[str]:
+    """Return the public coroutine methods of a client class."""
     return {
         name
-        for name, member in inspect.getmembers(aiorinnai.RinnaiClient)
+        for name, member in inspect.getmembers(client)
         if not name.startswith("_") and inspect.iscoroutinefunction(member)
     }
 
@@ -68,5 +69,20 @@ def test_every_table_entry_names_a_request_method() -> None:
 )
 def test_each_entry_calls_the_method_it_is_named_for(module: str, name: str) -> None:
     call = tables()[module][name]
+
+    assert name in call.__code__.co_names
+
+
+def test_every_public_local_method_is_in_the_local_table() -> None:
+    table = importlib.import_module("tests.test_local_client").REQUESTS
+
+    assert set(table) == request_methods(aiorinnai.RinnaiLocalClient)
+
+
+@pytest.mark.parametrize(
+    "name", sorted(importlib.import_module("tests.test_local_client").REQUESTS)
+)
+def test_each_local_entry_calls_the_method_it_is_named_for(name: str) -> None:
+    call = importlib.import_module("tests.test_local_client").REQUESTS[name]
 
     assert name in call.__code__.co_names

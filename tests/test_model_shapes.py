@@ -16,9 +16,9 @@ import typing
 import pytest
 from mashumaro import DataClassDictMixin
 
-from aiorinnai import RinnaiApiError, TimeWindow, models
+from aiorinnai import RinnaiApiError, TimeWindow, console, models
 from aiorinnai.models import parse
-from tests.fixtures import fixture
+from tests.fixtures import console_reply, fixture
 
 if typing.TYPE_CHECKING:
     from aiorinnai.transport import JSONObject
@@ -38,6 +38,15 @@ VALID: dict[type[DataClassDictMixin], JSONObject] = {
     models.ModuleStatus: fixture("shadow_serial"),
     models.RecirculationSchedule: _device()["schedule"]["items"][0],
     models.AlertHistoryEntry: fixture("ErrorByDate")["data"]["errorByDate"]["items"][0],
+    models.LocalWaterHeater: dict(
+        console.properties(console_reply("list").decode().splitlines())
+    ),
+    models.LocalSystemInfo: {"sysinfo": {"fw": "238"}},
+}
+
+# A model read from one flat payload into other models: walk theirs instead.
+FLAT: dict[type[DataClassDictMixin], tuple[type[DataClassDictMixin], ...]] = {
+    models.LocalWaterHeater: (models.WaterHeaterInfo, models.WaterHeaterShadow),
 }
 
 # Values of the wrong kind for each kind of field.
@@ -68,14 +77,16 @@ def _kind(annotation: object) -> str:
 def _cases() -> list[tuple[type[DataClassDictMixin], str, object]]:
     cases = []
     for model in VALID:
-        hints = typing.get_type_hints(model)
-        for model_field in dataclasses.fields(model):  # type: ignore[arg-type]  # every key is a dataclass
-            if model_field.name == "raw":
-                continue
-            key = model_field.metadata.get("alias", model_field.name)
-            cases += [
-                (model, key, wrong) for wrong in WRONG[_kind(hints[model_field.name])]
-            ]
+        kinds: dict[str, str] = {}  # by key: a key two flat models share is one
+        for walked in FLAT.get(model, (model,)):
+            hints = typing.get_type_hints(walked)
+            for model_field in dataclasses.fields(walked):  # type: ignore[arg-type]  # every key is a dataclass
+                if model_field.name != "raw":
+                    key = model_field.metadata.get("alias", model_field.name)
+                    kinds[key] = _kind(hints[model_field.name])
+        cases += [
+            (model, key, wrong) for key, kind in kinds.items() for wrong in WRONG[kind]
+        ]
     return cases
 
 

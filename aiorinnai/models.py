@@ -627,23 +627,88 @@ class WaterHeaterShadow(_Model):
     """A POSIX timezone string."""
 
 
-def parse[M: DataClassDictMixin](model: type[M], payload: object, what: str) -> M:
-    """Build ``model`` from a cloud response.
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LocalWaterHeater(_Model):
+    """A snapshot of a Water Heater read over the LAN, from its console's ``list``.
+
+    The console names its properties as the cloud's ``Device.info`` and
+    ``Device.shadow`` do, so both are read from the same reply, into the same
+    models a `WaterHeater` holds. `RinnaiLocalClient`'s commands take it.
+    """
+
+    info: WaterHeaterInfo
+    """What the Water Heater reports, read from the properties ``Device.info`` names."""
+    shadow: WaterHeaterShadow
+    """Its state, read from the properties ``Device.shadow`` names."""
+    raw: dict[str, Any] = field(
+        default_factory=dict, repr=False, compare=False, metadata=_RAW
+    )
+    """Every property the console listed, as sent, for diagnostics."""
+
+    @classmethod
+    @override
+    def __pre_deserialize__(cls, d: dict[Any, Any]) -> dict[Any, Any]:
+        return {"info": d, "shadow": d, "raw": dict(d)}
+
+    @property
+    def temperature_options(self) -> tuple[int, ...]:
+        """The set-points, °F, the app offers for this Water Heater.
+
+        As `WaterHeater.temperature_options`, limited to the minimum and
+        maximum the console lists, or to 98-140 where it lists none.
+        `RinnaiLocalClient.set_temperature` takes only these.
+        """
+        return values.temperature_options(
+            self.shadow.minimum_domestic_temperature,
+            self.shadow.maximum_domestic_temperature,
+        )
+
+    @property
+    def recirculation_duration_options(self) -> tuple[int, ...]:
+        """The Recirculation durations, in minutes, the app offers for this Module.
+
+        Always the Control-R durations, 5, 15, 30, 60, 120, 240 or 360: the
+        console lists no Module model, and the app shows these while the
+        model is unknown.
+        """
+        return values.CONTROL_R_DURATIONS
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LocalSystemInfo(_Model):
+    """What a Water Heater's LAN console answers to ``sysinfo``.
+
+    Only the JSON object as sent, until a real reply shows which keys it
+    holds (spec 0001, slice 11).
+    """
+
+    raw: dict[str, Any] = field(repr=False, metadata=_RAW)
+    """The JSON object the console sent."""
+
+    @classmethod
+    @override
+    def __pre_deserialize__(cls, d: dict[Any, Any]) -> dict[Any, Any]:
+        return {"raw": d}
+
+
+def parse[M: DataClassDictMixin](
+    model: type[M], payload: object, what: str, *, sender: str = "Rinnai cloud"
+) -> M:
+    """Build ``model`` from a response.
 
     Args:
         model: The model class.
-        payload: The decoded JSON the cloud sent.
+        payload: The decoded JSON the cloud sent, or a console's properties.
         what: What the payload is, for the error message.
+        sender: Who sent it, for the error message.
 
     Raises:
         RinnaiApiError: The payload is not an object, lacks a field the
             library needs, or holds a value of the wrong type.
     """
     if not isinstance(payload, dict):
-        raise RinnaiApiError(f"Rinnai cloud sent {what} that is not an object")
+        raise RinnaiApiError(f"{sender} sent {what} that is not an object")
     try:
         return model.from_dict(payload)
     except (MissingField, ValueError) as err:
-        raise RinnaiApiError(
-            f"Rinnai cloud sent {what} the library cannot read"
-        ) from err
+        raise RinnaiApiError(f"{sender} sent {what} the library cannot read") from err

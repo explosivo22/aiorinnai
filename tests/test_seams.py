@@ -15,7 +15,7 @@ import pytest
 import aiorinnai
 
 TESTS = Path(__file__).resolve().parent
-SEAM_1 = sorted(TESTS.glob("test_client*.py"))
+SEAM_1 = sorted([*TESTS.glob("test_client*.py"), TESTS / "test_local_client.py"])
 
 # (file, name) imports a seam-1 test may make beyond ``__all__``, each with
 # its reason. Keep this short: prefer moving the test to a module-level file.

@@ -1,6 +1,8 @@
 """Cloud responses shaped exactly like the app's selection sets (§12.6).
 
 Hand-made from docs/reference/graphql/ until live runs capture real ones.
+``console_*.txt`` are LAN console replies, hand-made from the integration's
+``local.py`` and tests until one is captured; the app has none to copy.
 Start a new one from ``python -m tests.selection <Operation>``;
 tests/test_fixture_shapes.py checks each against its document. Capture real
 ones with scripts/capture_fixtures.py, and review them before copying here.
@@ -29,3 +31,8 @@ def fixture(name: str) -> JSONObject:
     """Return ``tests/fixtures/<name>.json``, parsed afresh, to change freely."""
     loaded: JSONObject = json.loads((_HERE / f"{name}.json").read_text("utf-8"))
     return loaded
+
+
+def console_reply(name: str) -> bytes:
+    """Return ``tests/fixtures/console_<name>.txt``, a LAN console reply."""
+    return (_HERE / f"console_{name}.txt").read_bytes()
