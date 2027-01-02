@@ -564,6 +564,22 @@ def resolve_offline(host: object, *_: object, **__: object) -> object:
     raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
 
 
+async def test_a_host_name_nothing_resolves_says_so_without_the_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A real run with the placeholder 'HOST' said only 'gaierror'."""
+    monkeypatch.setattr(socket, "getaddrinfo", resolve_offline)
+    local = aiorinnai.RinnaiLocalClient("water-heater.invalid")
+
+    with pytest.raises(aiorinnai.RinnaiConnectionError) as caught:
+        await local.get_status()
+
+    message = str(caught.value)
+    assert "host name could not be found" in message
+    assert "gaierror" not in message
+    assert "water-heater.invalid" not in message
+
+
 async def library_error(call: Awaitable[None]) -> aiorinnai.RinnaiError | None:
     """Await ``call``; return the library error it raised, letting any other out."""
     try:

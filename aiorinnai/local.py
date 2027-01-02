@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import codecs
 import logging
+import socket
 from typing import TYPE_CHECKING, Final
 
 from aiorinnai import console
@@ -374,9 +375,13 @@ class RinnaiLocalClient:
 async def _connect(
     host: str, port: int
 ) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
-    """Open the connection; a host name that cannot be one is a connection error."""
+    """Open the connection; a host name that cannot be found is a connection error."""
     try:
         return await asyncio.open_connection(host, port)
+    except socket.gaierror as err:  # the lookup failed: no such name, or no DNS
+        raise RinnaiConnectionError(
+            "Cannot reach the Module's console: its host name could not be found"
+        ) from err
     except ValueError as err:  # a malformed host name, such as an empty label
         raise RinnaiConnectionError(
             f"Cannot reach the Module's console: {host!r} is not a host name"
