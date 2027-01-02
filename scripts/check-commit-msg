@@ -56,7 +56,7 @@ case $subject in
         if printf '%s\n' "$staged" | grep -q '^aiorinnai/' &&
             ! printf '%s\n' "$staged" | grep -qx 'CHANGELOG.md' &&
             ! grep -qx 'Changelog: none' "$1"; then
-            fail "a feat or fix that changes aiorinnai/ must add a line to CHANGELOG.md; write 'Changelog: none' in the body if users cannot see it"
+            fail "a feat or fix that changes aiorinnai/ must add a line to CHANGELOG.md; write 'Changelog: none' on a line of its own in the body if users cannot see it"
         fi
         ;;
 esac

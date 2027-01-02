@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Capture a Module's real console replies as test fixtures, scrubbed.
 
-Usage: python scripts/capture_console.py HOST [PORT] [--set NAME]
+Usage: python scripts/capture_console.py [HOST] [PORT] [--set NAME]
+
+HOST comes from ``AIORINNAI_MODULE_HOST`` or ``.local/module-host`` when
+not given (scripts/module_host.py).
 
 Sends ``list`` and ``sysinfo`` to the Module's console on the LAN, as
 `RinnaiLocalClient` does, and writes everything the console sent on each
@@ -27,12 +30,14 @@ import sys
 from pathlib import Path
 from typing import Final
 
+import module_host
+
 from aiorinnai import console
 from aiorinnai.const import LOCAL_PORT
 from aiorinnai.models import SENSITIVE_KEYS
 
 OUT: Final = Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "captured"
-USAGE: Final = "usage: python scripts/capture_console.py HOST [PORT] [--set NAME]"
+USAGE: Final = "usage: python scripts/capture_console.py [HOST] [PORT] [--set NAME]"
 COMMANDS: Final = ("list", "sysinfo")
 _GREETING_WAIT: Final = 2.0  # seconds, as RinnaiLocalClient waits
 _QUIET: Final = 2.0  # seconds of quiet that end a reply, as the client reads
@@ -156,11 +161,15 @@ def main(argv: list[str]) -> int:
         if resend is None:
             print(USAGE, file=sys.stderr)
             return 2
-    if len(args) not in {1, 2} or (len(args) == 2 and not args[1].isdigit()):  # noqa: PLR2004  # HOST [PORT]
+    if len(args) > 2 or (len(args) == 2 and not args[1].isdigit()):  # noqa: PLR2004  # [HOST] [PORT]
         print(USAGE, file=sys.stderr)
         return 2
+    host = module_host.host(args[0] if args else None)
+    if host is None:
+        print(f"{USAGE}\n{module_host.MISSING}", file=sys.stderr)
+        return 2
     port = int(args[1]) if len(args) == 2 else LOCAL_PORT  # noqa: PLR2004  # as above
-    replies = scrub(asyncio.run(capture(args[0], port, resend=resend)))
+    replies = scrub(asyncio.run(capture(host, port, resend=resend)))
     OUT.mkdir(parents=True, exist_ok=True)
     for command, text in replies.items():
         path = OUT / f"console_{command}.txt"

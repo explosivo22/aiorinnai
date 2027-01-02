@@ -18,6 +18,7 @@ Async Python client for Rinnai Control-R water heaters: Cognito auth, AppSync Gr
 - Never edit `__version__` unless asked: the release workflow publishes whenever it changes.
 - Read `aiorinnai.__version__` at call time: `__init__.py` sets it after its imports, so it is unset while submodules load, and package metadata can lag it. Recommend the bump instead.
 - Never touch git tags.
+- **Reaching the Module:** the live scripts read its address from `.local/module-host`. Run `scripts/capture_console.py`'s reads yourself; run `--set` or `scripts/try_local.py`, which send to the Water Heater, only when the user asks in that turn.
 - Commits use Conventional Commits; see `.github/instructions/commits.instructions.md`.
 
 ## Agent skills

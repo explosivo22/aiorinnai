@@ -18,6 +18,9 @@ coverage.xml
 # The project installs with pip; scripts/doctor rejects a uv.lock (CONTRIBUTING.md)
 uv.lock
 
+# The Module's LAN address for the live scripts (scripts/module_host.py)
+.local/
+
 # Live captures from scripts/capture_fixtures.py: review before copying any out
 tests/fixtures/captured/
 

@@ -2,23 +2,19 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
-import subprocess
-import sys
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from tests.console_server import Chunk, Console, Reply, acknowledge, serving
 from tests.fixtures import console_reply
+from tests.scripts import keep_no_host, load
 
-SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "capture_console.py"
-_spec = importlib.util.spec_from_file_location("capture_console", SCRIPT)
-assert _spec is not None
-assert _spec.loader is not None
-capture_console = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(capture_console)
+if TYPE_CHECKING:
+    from pathlib import Path
+
+capture_console = load("capture_console")
 
 
 @pytest.fixture(autouse=True)
@@ -27,13 +23,20 @@ def short_quiet(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(capture_console, "_QUIET", 0.2)
 
 
-def test_without_a_host_it_prints_usage_and_exits_2() -> None:
-    result = subprocess.run(  # noqa: S603 - runs the repo's own script
-        [sys.executable, SCRIPT], capture_output=True, text=True, check=False
-    )
+@pytest.fixture(autouse=True)
+def no_kept_host(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    keep_no_host(monkeypatch, tmp_path)
 
-    assert result.returncode == 2
-    assert "HOST" in result.stderr
+
+def test_without_a_host_it_prints_usage_and_exits_2(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert capture_console.main(["capture_console.py"]) == 2
+    assert "no host" in capsys.readouterr().err
+
+
+def test_with_a_port_that_is_not_a_number_it_prints_usage_and_exits_2() -> None:
+    assert capture_console.main(["capture_console.py", "h", "port"]) == 2
 
 
 def answer(command: str) -> Reply:
