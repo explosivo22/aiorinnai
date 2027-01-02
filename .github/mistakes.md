@@ -14,6 +14,12 @@ Read this before making any change. Append new entries at the top (newest first)
 
 ## Entries
 
+### 2027-01-02 — Stated how a reference behaves, or how many, without looking
+- **What went wrong:** MIGRATION.md said the console's `+` "is dropped, as `local.py` dropped it"; `local.py` drops it for two properties only and reads the rest as `"+"`. The slice 11 review passed it. Later the ticket said 24 properties carry the `+`, where the fixture has 6.
+- **Root cause:** Wrote from a general impression of the reference and of the capture instead of reading the lines and counting.
+- **Rule next time:** Before writing that code matches a reference, open the reference at the case named; before writing a number, compute it (`grep -c`, `len`).
+- **Files:** `MIGRATION.md`, `docs/specs/0001-ground-up-rebuild/issues/11-local-client.md`
+
 ### 2027-01-02 — Resolved a ticket with departures from its reference undecided, again
 - **What went wrong:** Slice 11 landed `resolved` with a dozen differences from the integration's `local.py` (line framing, the confirmation read from one line, quoted values, timeouts, `raw` as text) chosen by the agent and recorded only as notes. The 2027-01-01 entry's rule said "the app"; the app has no LAN control, so the check was skipped.
 - **Root cause:** Read "the app" literally, when the rule means whatever the ticket names as the behaviour to match.

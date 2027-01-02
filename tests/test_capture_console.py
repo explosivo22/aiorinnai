@@ -8,7 +8,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-from tests.console_server import Chunk, Console, Reply, serving
+import pytest
+
+from tests.console_server import Chunk, Console, Reply, acknowledge, serving
 from tests.fixtures import console_reply
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "capture_console.py"
@@ -17,6 +19,12 @@ assert _spec is not None
 assert _spec.loader is not None
 capture_console = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(capture_console)
+
+
+@pytest.fixture(autouse=True)
+def short_quiet(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The fake console stays quiet after each reply; end it sooner."""
+    monkeypatch.setattr(capture_console, "_QUIET", 0.2)
 
 
 def test_without_a_host_it_prints_usage_and_exits_2() -> None:
@@ -79,3 +87,43 @@ def test_scrub_replaces_a_short_value_under_a_sensitive_key() -> None:
         "list": "wifi_ssid:  'wifi_ssid-1' {8d}\nmodel_note:  'IoT ready' {1d}\n",
         "sysinfo": json.dumps({"sysinfo": {"local-ip": "local-ip-2"}}),
     }
+
+
+def answer_with_sets(command: str) -> Reply:
+    if command.startswith("set "):
+        return acknowledge(command)
+    return answer(command)
+
+
+async def test_resend_sends_the_listed_value_back_and_captures_the_reply() -> None:
+    """The real set-point is 130; sending it again changes nothing."""
+    async with serving(Console(answer_with_sets)) as fake:
+        replies = await capture_console.capture(
+            "127.0.0.1", fake.port, resend="set_domestic_temperature"
+        )
+
+    assert fake.commands == ["list", "set set_domestic_temperature 130", "sysinfo"]
+    assert replies["set"] == (
+        "# monitor\n#   help for help\n#? set 'set_domestic_temperature' to 130\n"
+    )
+
+
+async def test_resend_writes_a_flag_as_the_console_lists_it() -> None:
+    async with serving(Console(answer_with_sets)) as fake:
+        await capture_console.capture("127.0.0.1", fake.port, resend="schedule_enabled")
+
+    assert fake.commands[1] == "set schedule_enabled true"
+
+
+async def test_resend_of_a_property_it_cannot_send_back_sends_no_set() -> None:
+    """Missing, null and quoted values have no form known to be safe to send."""
+    for name in ("no_such_property", "model", "timezone"):
+        async with serving(Console(answer_with_sets)) as fake:
+            with pytest.raises(SystemExit, match=name):
+                await capture_console.capture("127.0.0.1", fake.port, resend=name)
+
+        assert fake.commands == ["list"]
+
+
+def test_set_without_a_name_prints_usage_and_exits_2() -> None:
+    assert capture_console.main(["capture_console.py", "127.0.0.1", "--set"]) == 2

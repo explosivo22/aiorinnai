@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Capture a Module's real console replies as test fixtures, scrubbed.
 
-Usage: python scripts/capture_console.py HOST [PORT]
+Usage: python scripts/capture_console.py HOST [PORT] [--set NAME]
 
 Sends ``list`` and ``sysinfo`` to the Module's console on the LAN, as
 `RinnaiLocalClient` does, and writes everything the console sent on each
@@ -10,7 +10,13 @@ connection, greeting included, as it came, to
 under a `SENSITIVE_KEYS` key, in the ``list`` properties or the ``sysinfo``
 object, becomes a pseudonym such as ``serial_number-1`` wherever it appears in
 either reply. Review the files before copying any into `tests/fixtures/`: the
-scrub knows only the keys it is told. Nothing is sent but the two reads.
+scrub knows only the keys it is told.
+
+Nothing is sent but the two reads, unless ``--set NAME`` is given: then,
+after ``list``, it sends ``set NAME <value>`` with the value ``list`` just
+showed, so the Water Heater keeps its setting, and writes the console's
+answer to ``console_set.txt``. It sends no set for a property that is
+missing, ``null`` or quoted text.
 """
 
 from __future__ import annotations
@@ -26,7 +32,7 @@ from aiorinnai.const import LOCAL_PORT
 from aiorinnai.models import SENSITIVE_KEYS
 
 OUT: Final = Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "captured"
-USAGE: Final = "usage: python scripts/capture_console.py HOST [PORT]"
+USAGE: Final = "usage: python scripts/capture_console.py HOST [PORT] [--set NAME]"
 COMMANDS: Final = ("list", "sysinfo")
 _GREETING_WAIT: Final = 2.0  # seconds, as RinnaiLocalClient waits
 _QUIET: Final = 2.0  # seconds of quiet that end a reply, as the client reads
@@ -49,20 +55,44 @@ async def _until_quiet(reader: asyncio.StreamReader, first_wait: float) -> bytes
         wait = _QUIET
 
 
-async def capture(host: str, port: int) -> dict[str, str]:
-    """Return everything the console sent for each command, by command."""
+async def _send(host: str, port: int, command: str) -> str:
+    """Return everything the console sent on one connection for ``command``."""
+    reader, writer = await asyncio.open_connection(host, port)
+    try:
+        greeting = await _until_quiet(reader, _GREETING_WAIT)
+        writer.write(f"{command}\n".encode())
+        await writer.drain()
+        reply = await _until_quiet(reader, _TIMEOUT)
+    finally:
+        writer.close()
+    return (greeting + reply).decode("utf-8", "backslashreplace")
+
+
+def _listed(reply: str, name: str) -> str:
+    """Return ``name``'s value as ``list`` wrote it, to send back unchanged."""
+    for line in reply.splitlines():
+        listed, colon, rest = line.partition(":")
+        if colon and listed.strip() == name:
+            words = rest.strip().removeprefix("+").split()
+            if words and words[0] != "null" and not words[0].startswith("'"):
+                return words[0]
+            break
+    sys.exit(f"{name} is not listed with a value that can be sent back")
+
+
+async def capture(host: str, port: int, *, resend: str | None = None) -> dict[str, str]:
+    """Return everything the console sent for each command, by command.
+
+    With ``resend``, a ``set`` of that property to its listed value is sent
+    after ``list``, and its answer is under ``"set"``.
+    """
     replies: dict[str, str] = {}
-    async with asyncio.timeout(_TIMEOUT * len(COMMANDS)):
+    async with asyncio.timeout(_TIMEOUT * (len(COMMANDS) + 1)):
         for command in COMMANDS:
-            reader, writer = await asyncio.open_connection(host, port)
-            try:
-                greeting = await _until_quiet(reader, _GREETING_WAIT)
-                writer.write(f"{command}\n".encode())
-                await writer.drain()
-                reply = await _until_quiet(reader, _TIMEOUT)
-            finally:
-                writer.close()
-            replies[command] = (greeting + reply).decode("utf-8", "backslashreplace")
+            replies[command] = await _send(host, port, command)
+            if command == "list" and resend is not None:
+                value = _listed(replies["list"], resend)
+                replies["set"] = await _send(host, port, f"set {resend} {value}")
     return replies
 
 
@@ -117,11 +147,20 @@ def scrub(replies: dict[str, str]) -> dict[str, str]:
 
 def main(argv: list[str]) -> int:
     """Capture, scrub and write the replies; return the exit status."""
-    if len(argv) not in {2, 3} or (len(argv) == 3 and not argv[2].isdigit()):  # noqa: PLR2004  # HOST [PORT]
+    args = argv[1:]
+    resend = None
+    if "--set" in args:
+        at = args.index("--set")
+        resend = args[at + 1] if at + 1 < len(args) else None
+        del args[at : at + 2]
+        if resend is None:
+            print(USAGE, file=sys.stderr)
+            return 2
+    if len(args) not in {1, 2} or (len(args) == 2 and not args[1].isdigit()):  # noqa: PLR2004  # HOST [PORT]
         print(USAGE, file=sys.stderr)
         return 2
-    port = int(argv[2]) if len(argv) == 3 else LOCAL_PORT  # noqa: PLR2004  # as above
-    replies = scrub(asyncio.run(capture(argv[1], port)))
+    port = int(args[1]) if len(args) == 2 else LOCAL_PORT  # noqa: PLR2004  # as above
+    replies = scrub(asyncio.run(capture(args[0], port, resend=resend)))
     OUT.mkdir(parents=True, exist_ok=True)
     for command, text in replies.items():
         path = OUT / f"console_{command}.txt"
