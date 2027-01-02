@@ -454,9 +454,28 @@ def test_redacting_the_sensitive_keys_leaves_no_personal_data(name: str) -> None
     assert not PERSONAL & set(leaves(redacted))
 
 
+def keys(value: object) -> set[str]:
+    """Every key of ``value``, at any depth."""
+    if isinstance(value, dict):
+        return {str(key) for key in value} | {
+            key for item in value.values() for key in keys(item)
+        }
+    return set()
+
+
 def test_redacting_the_console_replies_leaves_no_identifiers() -> None:
     listed = console.properties(console_reply("list").decode().splitlines())
-    identifiers = {"ABC1234567", "Home Net"}
+    # Every identifier in the real replies, scrubbed to these pseudonyms.
+    identifiers = {
+        "ap_mac_addr-1",
+        "public_ip-2",
+        "local_ip-3",
+        "wifi_ssid-4",
+        "serial-number-5",
+        "ayla-dsn-6",
+        "mac-address-7",
+        "uuid-8",
+    }
     assert identifiers <= set(leaves(listed)) | set(leaves(console_sysinfo()))
 
     redacted = [
@@ -473,9 +492,7 @@ def test_every_sensitive_key_is_a_field_the_cloud_or_console_sends() -> None:
     for name in NOT_GRAPHQL:
         fields |= set(fixture(name))
     fields |= set(console.properties(console_reply("list").decode().splitlines()))
-    sysinfo = console_sysinfo()["sysinfo"]
-    assert isinstance(sysinfo, dict)
-    fields |= set(sysinfo)
+    fields |= keys(console_sysinfo())
 
     assert fields >= SENSITIVE_KEYS
 

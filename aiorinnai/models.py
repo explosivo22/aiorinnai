@@ -88,6 +88,7 @@ SENSITIVE_KEYS: Final = frozenset(
         "username",
         "zip",
         # Ids and serial numbers that identify the Account or its hardware.
+        "ayla-dsn",
         "ayla_dsn",
         "clientId",
         "dealer_id",
@@ -104,16 +105,18 @@ SENSITIVE_KEYS: Final = frozenset(
         "serial",
         "serial-number",
         "serial_id",
-        "serial_number",
         "sessionIdentifier",
         "thingName",
         "thing_name",
         "user_id",
         "user_uuid",
+        "uuid",
         # The home network.
         "ap_mac_addr",
         "ipAddress",
+        "local-ip",
         "local_ip",
+        "mac-address",
         "public_ip",
         "wifi_ssid",
         # A token for the Account's terms acceptance.
@@ -684,21 +687,49 @@ class LocalWaterHeater(_Model):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class LocalSystemInfo(_Model):
-    """What a Module's console answers to ``sysinfo``.
+    """What a Module's console answers to ``sysinfo``: its ``sysinfo`` object.
 
-    Only the JSON object as sent, until a real reply shows which keys it
-    holds (spec 0001, slice 11).
+    The fields are the keys a real Module sent (firmware 238), with their
+    hyphens as underscores. Any may be missing; ``aws`` is only in ``raw``.
     """
 
-    # Unlike the other models' raw, this is the model's only content, so it
-    # stays in equality: two different replies must not compare equal.
-    raw: dict[str, Any] = field(repr=False, metadata=_RAW)
-    """The JSON object the console sent."""
+    version: int | None = None
+    firmware_version: str | None = field(
+        default=None, metadata=field_options(alias="firmware-version")
+    )
+    """The Module's firmware."""
+    serial_number: str | None = field(
+        default=None, metadata=field_options(alias="serial-number")
+    )
+    """The Water Heater's serial, which the console's ``list`` leaves null."""
+    ayla_dsn: str | None = field(default=None, metadata=field_options(alias="ayla-dsn"))
+    mac_address: str | None = field(
+        default=None, metadata=field_options(alias="mac-address")
+    )
+    local_ip: str | None = field(default=None, metadata=field_options(alias="local-ip"))
+    boot_flag: str | None = field(
+        default=None, metadata=field_options(alias="boot-flag")
+    )
+    boot_timestamp: str | None = field(
+        default=None, metadata=field_options(alias="boot-timestamp")
+    )
+    """When the Module last started, in Unix seconds, as text."""
+    boot_date: str | None = field(
+        default=None, metadata=field_options(alias="boot-date")
+    )
+    """When the Module last started, as an ISO 8601 time with its offset."""
+    raw: dict[str, Any] = field(
+        default_factory=dict, repr=False, compare=False, metadata=_RAW
+    )
+    """The JSON object the console sent, ``sysinfo`` wrapper included."""
 
     @classmethod
     @override
     def __pre_deserialize__(cls, d: dict[Any, Any]) -> dict[Any, Any]:
-        return {"raw": d}
+        inner = d.get("sysinfo")
+        if not isinstance(inner, dict):
+            raise ValueError("no sysinfo object")  # noqa: TRY004  # mashumaro wants ValueError
+        return {**inner, "raw": d}
 
 
 def parse[M: DataClassDictMixin](

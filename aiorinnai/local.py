@@ -36,8 +36,9 @@ _QUIET: Final = 2.0  # seconds of quiet that end a reply once it has begun
 _CHUNK: Final = 8192  # bytes a read takes at most
 # Closing waits at most this long for the console to let go.
 _CLOSE_TIMEOUT: Final = 1.0  # seconds
-# The console greets each connection with these lines, the greeting ending
-# at the second; one that comes late is not part of the reply.
+# The console greets each connection with these lines, read without their
+# leading "#" and spaces (``#   help for help``); the greeting ends at the
+# second, and one that comes late is not part of the reply.
 _GREETING: Final = frozenset({"monitor", "help for help"})
 _SENDER: Final = "The Module's console"
 
@@ -49,8 +50,12 @@ def _until_quiet(_: list[str]) -> bool:
     return False
 
 
+def _greeting_line(line: str) -> str:
+    return line.lstrip("#").strip()
+
+
 def _greeted(lines: list[str]) -> bool:
-    return bool(lines) and lines[-1] == "help for help"
+    return bool(lines) and _greeting_line(lines[-1]) == "help for help"
 
 
 def _holds_json(lines: list[str]) -> bool:
@@ -340,7 +345,7 @@ class RinnaiLocalClient:
                     lines = [
                         line
                         for line in reply
-                        if line != command and line not in _GREETING
+                        if line != command and _greeting_line(line) not in _GREETING
                     ]
         except TimeoutError as err:
             raise RinnaiConnectionError(

@@ -32,24 +32,37 @@ def status(**changed: str | bool | None) -> LocalWaterHeater:
 def test_a_list_reply_reads_as_the_clouds_info_and_shadow() -> None:
     water_heater = status()
 
-    assert water_heater.info.domestic_temperature == 120
-    assert water_heater.info.model == "RUR199iN"
-    assert water_heater.info.wifi_ssid == "Home Net"
-    assert water_heater.info.wifi_signal_strength == -61
-    assert water_heater.shadow.set_domestic_temperature == 120
-    assert water_heater.shadow.heater_serial_number == "ABC1234567"
-    assert water_heater.shadow.operation_enabled is True
+    assert water_heater.info.domestic_temperature == 130
+    assert water_heater.info.m02_outlet_temperature == 94
+    assert water_heater.info.m14_internal_temperature is None  # "null {-}"
+    assert water_heater.info.wifi_ssid == "wifi_ssid-4"
+    assert water_heater.info.wifi_signal_strength == -70  # quoted, "'-70'"
+    assert water_heater.info.module_firmware_version == "238"
+    assert water_heater.shadow.set_domestic_temperature == 130  # ":+ 130"
+    assert water_heater.shadow.timezone == "CST6CDT,M3.2.0,M11.1.0"
+    assert water_heater.shadow.schedule_enabled is True
     assert water_heater.shadow.schedule_holiday is False
-    assert water_heater.shadow.recirculation_duration == 15
+    assert water_heater.shadow.operation_enabled is True
+    assert water_heater.shadow.set_operation_enabled is None
+    assert water_heater.shadow.recirculation_duration == 5
+
+
+def test_the_console_lists_no_serial_or_model() -> None:
+    """A real console lists both as null; its sysinfo has the serial."""
+    water_heater = status()
+
+    assert water_heater.shadow.heater_serial_number is None
+    assert water_heater.shadow.model is None
 
 
 def test_readings_are_scaled_as_the_cloud_ones_are() -> None:
     info = status().info
 
-    assert info.flow_rate == 2.3
-    assert info.combustion_hours == 1200
-    assert info.pump_hours == 700
-    assert info.alerts == ()
+    assert info.flow_rate == 0.0
+    assert info.combustion_hours == 3000  # 30 x 100
+    assert info.pump_hours == 3300  # 33 x 100
+    assert info.fan_current == 0
+    assert info.alerts == ()  # error_code and warning_code are "   "
 
 
 def test_a_null_set_point_stays_none() -> None:
@@ -61,8 +74,9 @@ def test_raw_keeps_every_property_as_sent() -> None:
     water_heater = status()
 
     assert water_heater.raw == properties()
-    assert water_heater.raw["temperature_table"] == "A"  # no model reads it
-    assert water_heater.raw["m04_combustion_cycles"] == "3456"  # text, as listed
+    assert water_heater.raw["temperature_table"] == "2"  # no model reads it
+    assert water_heater.raw["m04_combustion_cycles"] == "137"  # text, as listed
+    assert water_heater.raw["schedule"] is None  # ":+ null", the marker dropped
 
 
 def test_raw_stays_out_of_repr_and_equality() -> None:
@@ -73,12 +87,13 @@ def test_raw_stays_out_of_repr_and_equality() -> None:
     assert water_heater == other
 
 
-def test_system_info_is_its_object_kept_out_of_repr() -> None:
-    """Its raw is its only content, so it stays in equality (§6.3)."""
-    info = LocalSystemInfo(raw={"ssid": "Home Net"})
+def test_system_info_keeps_raw_out_of_repr_and_equality() -> None:
+    info = parse(LocalSystemInfo, console_sysinfo(), "its system info")
+    sent = console_sysinfo()
+    sent["extra"] = "1"
 
-    assert "Home Net" not in repr(info)
-    assert info != LocalSystemInfo(raw={"ssid": "Other"})
+    assert "uuid-8" not in repr(info)
+    assert info == parse(LocalSystemInfo, sent, "its system info")
 
 
 def test_temperature_options_follow_the_reported_limits() -> None:
@@ -120,9 +135,35 @@ def test_a_value_of_the_wrong_kind_is_an_api_error(
         status(**changed)
 
 
-def test_system_info_keeps_the_object_as_sent() -> None:
+def test_system_info_reads_the_real_sysinfo_object() -> None:
     sent = console_sysinfo()
 
     info = parse(LocalSystemInfo, sent, "its system info")
 
-    assert info.raw == sent
+    assert info.version == 1
+    assert info.firmware_version == "238"
+    assert info.serial_number == "serial-number-5"
+    assert info.ayla_dsn == "ayla-dsn-6"
+    assert info.mac_address == "mac-address-7"
+    assert info.local_ip == "local_ip-3"
+    assert info.boot_flag == "2"
+    assert info.boot_timestamp == "1798906825"
+    assert info.boot_date == "2027-01-02T10:20:25-0600"
+    assert info.raw == sent  # aws, with its uuid, only here
+
+
+def test_system_info_may_leave_out_any_field() -> None:
+    info = parse(LocalSystemInfo, {"sysinfo": {}}, "its system info")
+
+    assert info.serial_number is None
+    assert info.firmware_version is None
+
+
+@pytest.mark.parametrize(
+    "sent", [{}, {"sysinfo": "238"}, {"info": {"serial-number": "x"}}]
+)
+def test_an_object_without_a_sysinfo_object_is_an_api_error(
+    sent: dict[str, object],
+) -> None:
+    with pytest.raises(RinnaiApiError):
+        parse(LocalSystemInfo, sent, "its system info")

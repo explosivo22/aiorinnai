@@ -40,22 +40,30 @@ async def test_get_status_lists_the_properties_into_a_snapshot() -> None:
         status = await client(console).get_status()
 
     assert console.commands == ["list"]
-    assert status.info.domestic_temperature == 120
-    assert status.shadow.recirculation_duration == 15
+    assert status.info.domestic_temperature == 130
+    assert status.shadow.recirculation_duration == 5
 
 
 async def test_a_console_that_stays_open_ends_its_reply_by_going_quiet() -> None:
     async with serving(Console(listing, stay_open=True)) as console:
         status = await client(console).get_status()
 
-    assert status.info.domestic_temperature == 120
+    assert status.info.domestic_temperature == 130
+
+
+async def test_the_real_greeting_ends_at_once() -> None:
+    """Within 0.4 s: only a greeting read as ended waits less than 0.5 s of quiet."""
+    async with serving(Console(listing)) as console:
+        status = await client(console, request_timeout=0.4).get_status()
+
+    assert status.info.domestic_temperature == 130
 
 
 async def test_a_console_without_a_greeting_is_read_the_same() -> None:
     async with serving(Console(listing, greeting=b"")) as console:
         status = await client(console).get_status()
 
-    assert status.info.domestic_temperature == 120
+    assert status.info.domestic_temperature == 130
 
 
 async def test_the_command_waits_for_a_late_greeting() -> None:
@@ -64,7 +72,7 @@ async def test_the_command_waits_for_a_late_greeting() -> None:
         status = await client(console).get_status()
 
     assert console.thrown_away == [b""]
-    assert status.info.domestic_temperature == 120
+    assert status.info.domestic_temperature == 130
 
 
 async def test_a_console_that_hangs_up_after_greeting_is_a_connection_error() -> None:
@@ -86,7 +94,7 @@ async def test_a_reply_that_starts_late_and_comes_in_pieces_is_read_whole() -> N
     async with serving(Console(slow)) as console:
         status = await client(console).get_status()
 
-    assert status.raw["temperature_table"] == "A"
+    assert status.raw["temperature_table"] == "2"
 
 
 async def test_a_reset_after_the_reply_keeps_the_reply() -> None:
@@ -96,7 +104,7 @@ async def test_a_reset_after_the_reply_keeps_the_reply() -> None:
     async with serving(Console(then_reset, stay_open=True)) as console:
         status = await client(console).get_status()
 
-    assert status.info.domestic_temperature == 120
+    assert status.info.domestic_temperature == 130
 
 
 def refused_port() -> int:
@@ -176,7 +184,7 @@ async def test_a_console_that_echoes_each_command_is_read_the_same() -> None:
     status = await snapshot()
 
     async with serving(Console(listing, echo=True)) as listed:
-        assert (await client(listed).get_status()).info.domestic_temperature == 120
+        assert (await client(listed).get_status()).info.domestic_temperature == 130
     async with serving(Console(echo=True)) as console:
         await client(console).stop_recirculation(status)
 
@@ -190,7 +198,7 @@ async def test_an_echo_alone_is_no_answer() -> None:
 
 
 async def test_a_greeting_that_comes_with_the_reply_is_not_the_reply() -> None:
-    late = [Chunk(b"monitor\nhelp for help\n")]
+    late = [Chunk(b"# monitor\n#   help for help\n")]
 
     async with serving(Console(lambda _: late, greeting=b"")) as console:
         with pytest.raises(aiorinnai.RinnaiConnectionError, match="without answering"):
@@ -253,7 +261,8 @@ async def test_get_system_info_keeps_the_object_the_console_sends(sent: str) -> 
         info = await client(console, request_timeout=1.0).get_system_info()
 
     assert console.commands == ["sysinfo"]
-    assert info == aiorinnai.LocalSystemInfo(raw=SYSINFO)
+    assert info.serial_number == "serial-number-5"
+    assert info.raw == SYSINFO
 
 
 async def test_system_info_without_a_json_object_is_an_api_error() -> None:

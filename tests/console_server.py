@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Final
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Sequence
 
-GREETING: Final = b"monitor\nhelp for help\n"
+GREETING: Final = b"# monitor\n#   help for help\n"  # as a real console greets
 
 
 @dataclass(frozen=True, slots=True)

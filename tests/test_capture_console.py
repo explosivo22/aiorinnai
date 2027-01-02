@@ -38,8 +38,8 @@ async def test_it_captures_each_reply_as_sent_greeting_included() -> None:
 
     assert fake.commands == ["list", "sysinfo"]
     assert replies == {
-        "list": "monitor\nhelp for help\n" + console_reply("list").decode(),
-        "sysinfo": "monitor\nhelp for help\n" + console_reply("sysinfo").decode(),
+        "list": "# monitor\n#   help for help\n" + console_reply("list").decode(),
+        "sysinfo": "# monitor\n#   help for help\n" + console_reply("sysinfo").decode(),
     }
 
 
@@ -66,3 +66,16 @@ def test_scrub_without_sensitive_values_changes_nothing() -> None:
     replies = {"list": "domestic_temperature: 120 (0x78)\n"}
 
     assert capture_console.scrub(replies) == replies
+
+
+def test_scrub_replaces_a_short_value_under_a_sensitive_key() -> None:
+    """A real console named its network 'IoT': too short to sweep, not to hide."""
+    replies = {
+        "list": "wifi_ssid:  'IoT' {8d}\nmodel_note:  'IoT ready' {1d}\n",
+        "sysinfo": json.dumps({"sysinfo": {"local-ip": "1.2"}}),
+    }
+
+    assert capture_console.scrub(replies) == {
+        "list": "wifi_ssid:  'wifi_ssid-1' {8d}\nmodel_note:  'IoT ready' {1d}\n",
+        "sysinfo": json.dumps({"sysinfo": {"local-ip": "local-ip-2"}}),
+    }

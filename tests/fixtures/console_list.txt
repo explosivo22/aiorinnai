@@ -1,38 +1,69 @@
-list
-                                 model:  'RUR199iN' {93m}
-               module_firmware_version:  '238' {93m}
-                  heater_serial_number:  'ABC1234567' {93m}
-                         serial_number:  'ABC1234567' {93m}
-                  domestic_temperature:  120 (0x78) {2m}
-              set_domestic_temperature:  +120 (0x78) {2m}
-          minimum_domestic_temperature:  98 (0x62) {93m}
-          maximum_domestic_temperature:  140 (0x8c) {93m}
-                   set_priority_status:  true {2m}
-                       priority_status:  true {2m}
-                   domestic_combustion:  false {1m}
-                 set_operation_enabled:  true {93m}
-                     operation_enabled:  true {2h}
-             set_recirculation_enabled:  false {10m}
+               m01_water_flow_rate_raw:  0 (0x0) {10m}
+                m02_outlet_temperature:  94 (0x5e) {26s}
+              m03_combustion_hours_raw:  30 (0x1e) {8d}
+                 m04_combustion_cycles:  137 (0x89) {18d}
+                     m05_fan_frequency:  0 (0x0) {5m}
+          m06_other_system_controllers:  101 (0x65) {74d}
+       m07_water_flow_control_position:  1 (0x1) {3d}
+                 m08_inlet_temperature:  90 (0x5a) {17s}
+                       m09_fan_current:  0 (0x0) {5m}
+            m10_total_bath_fill_volume:  0 (0x0) {74d}
+ m11_heat_exchanger_outlet_temperature:  124 (0x7c) {13s}
+             m12_bypass_servo_position:  37 (0x25) {8m}
+                                   m13:  null {-}
+              m14_internal_temperature:  null {-}
+     m15_indoor_antifreeze_temperature:  67 (0x43) {8m}
+                                   m16:  null {-}
+    m17_outdoor_antifreeze_temperature:  null {-}
+                                   m18:  null {-}
+                        m19_pump_hours:  33 (0x21) {48d}
+                       m20_pump_cycles:  389 (0x185) {39h}
+               m21_exhaust_temperature:  79 (0x4f) {70s}
+                ma__total_water_volume:  null {-}
+                      maintenance_list:  '1,2,3,4,5,6,7,8,9,10,11,12,15,19,20,21,100,101,102,120,121,122' {74d}
+                    mc__total_calories:  null {-}
+                            error_code:  '   ' {74d}
+                      lime_scale_error:  null {-}
+                   domestic_combustion:  false {9m}
+                  domestic_temperature:  130 (0x82) {22d}
+                 recirculation_capable:  true {74d}
+                recirculation_duration:  5 (0x5) {8d}
+                     temperature_table:  2 (0x2) {74d}
+                          module_start:  null {-}
+                           device_boot:  null {-}
+                           ap_mac_addr:  'ap_mac_addr-1' {8d}
+                             public_ip:  'public_ip-2' {74d}
+                              local_ip:  'local_ip-3' {8d}
+                wifi_channel_frequency:  '2437' {8d}
+                  wifi_signal_strength:  '-70' {16m}
+                             wifi_ssid:  'wifi_ssid-4' {8d}
+             recirculation_temperature:  null {-}
+                      zigbee_inventory:  '[]' {74d}
+                         zigbee_status:  null {-}
+                          warning_code:  '   ' {74d}
+              do_maintenance_retrieval:  true {36s}
+                          lock_enabled:  false {74d}
+          maximum_domestic_temperature:  null {-}
+          minimum_domestic_temperature:  null {-}
+                     operation_enabled:  true {66d}
+                       priority_status:  true {66d}
                  recirculation_enabled:  false {10m}
-                recirculation_duration:  15 (0xf) {10m}
-                      schedule_holiday:  +false {70d}
-                      schedule_enabled:  true {70d}
-              do_maintenance_retrieval:  false {5m}
-               m01_water_flow_rate_raw:  23 (0x17) {1m}
-                m02_outlet_temperature:  119 (0x77) {1m}
-              m03_combustion_hours_raw:  12 (0xc) {5m}
-                 m04_combustion_cycles:  3456 (0xd80) {5m}
-                     m05_fan_frequency:  0 (0x0) {1m}
-       m07_water_flow_control_position:  1 (0x1) {1m}
-                 m08_inlet_temperature:  58 (0x3a) {1m}
-                       m09_fan_current:  0 (0x0) {1m}
- m11_heat_exchanger_outlet_temperature:  121 (0xb) {1m}
-             m12_bypass_servo_position:  45 (0x2d) {1m}
-                        m19_pump_hours:  7 (0x7) {5m}
-                       m20_pump_cycles:  890 (0x37a) {5m}
-               m21_exhaust_temperature:  101 (0x65) {1m}
-                            error_code:  null {93m}
-                          warning_code:  null {93m}
-                             wifi_ssid:  'Home Net' {93m}
-                  wifi_signal_strength:  -61 {1m}
-                temperature_table:  'A' {93m}
+          recirculation_not_configured:  null {19h}
+              set_domestic_temperature:+ 130 (0x82) {24h}
+                 set_operation_enabled:  null {66d}
+                   set_priority_status:  null {66d}
+             set_recirculation_enabled:  null {15m}
+                              schedule:+ null {-}
+                      schedule_enabled:+ true {74d}
+                      schedule_holiday:+ false {74d}
+                              timezone:+ 'CST6CDT,M3.2.0,M11.1.0' {74d}
+                  heater_serial_number:  null {-}
+                                 model:  null {-}
+               module_firmware_version:  '238' {74d}
+                      module_log_level:+ null {-}
+                     rinnai_registered:  null {-}
+                             do_zigbee:  null {-}
+                          baton_shadow:  null {-}
+                            baton_info:  null {-}
+                             exception:  'MON/21/1798837911;maintenance fetch timeout' {19h}
+                               ca_info:  '{"ca":{"revocation-date":"2021-08-23T16:17:18-07:00","revocation-sn":"0000000000000010"}}' {74d}

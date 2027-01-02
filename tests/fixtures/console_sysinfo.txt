@@ -1,1 +1,1 @@
-#? {"sysinfo": {"serial-number": "ABC1234567", "fw": "238"}}
+{"sysinfo":{"version":1,"firmware-version":"238","serial-number":"serial-number-5","ayla-dsn":"ayla-dsn-6","mac-address":"mac-address-7","local-ip":"local_ip-3","boot-flag":"2","boot-timestamp":"1798906825","boot-date":"2027-01-02T10:20:25-0600","aws":{"instance":"rinnai","uuid":"uuid-8"}}}

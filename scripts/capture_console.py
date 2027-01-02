@@ -76,7 +76,13 @@ def _sensitive(value: object, key: str | None, found: dict[str, str]) -> None:
 
 
 def scrub(replies: dict[str, str]) -> dict[str, str]:
-    """Replace every sensitive value in the replies with a pseudonym."""
+    """Replace every sensitive value in the replies with a pseudonym.
+
+    A value is replaced wherever it stands quoted, as the console quotes
+    text and JSON quotes strings, whatever its length; one of 4 characters
+    or more is also replaced anywhere else it appears, such as inside
+    another value.
+    """
     found: dict[str, str] = {}
     for text in replies.values():
         _sensitive(console.properties(text.splitlines()), None, found)
@@ -85,15 +91,27 @@ def scrub(replies: dict[str, str]) -> dict[str, str]:
         value: f"{key}-{number}"
         for number, (value, key) in enumerate(found.items(), start=1)
     }
+    if not pseudonyms:
+        return dict(replies)
+    quoted = re.compile(
+        "|".join(
+            f"(?<=['\"]){re.escape(value)}(?=['\"])"
+            for value in sorted(pseudonyms, key=len, reverse=True)
+        )
+    )
+    scrubbed = {
+        command: quoted.sub(lambda match: pseudonyms[match[0]], text)
+        for command, text in replies.items()
+    }
     secrets = [value for value in pseudonyms if len(value) >= _SHORTEST_SECRET]
     if not secrets:
-        return dict(replies)
+        return scrubbed
     leak = re.compile(
         "|".join(re.escape(value) for value in sorted(secrets, key=len, reverse=True))
     )
     return {
         command: leak.sub(lambda match: pseudonyms[match[0]], text)
-        for command, text in replies.items()
+        for command, text in scrubbed.items()
     }
 
 

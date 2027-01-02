@@ -5,7 +5,8 @@ to it (docs/reference/apk-5.1.1.md §2.5); what is known of it comes from the
 Home Assistant integration's ``local.py`` and the replies it matched. A
 ``list`` reply has one property a line, such as
 ``domestic_temperature:  135 (0x87) {93m}``: the name, the value, and what
-looks like the value in hex and its age.
+looks like the value in hex and its age. Some names are followed by a
+``+`` (``schedule_enabled:+ true {74d}``), which is not part of the value.
 """
 
 from __future__ import annotations
@@ -25,8 +26,6 @@ type _Value = str | bool | None
 _ACKNOWLEDGEMENT: Final = re.compile(
     r"(?:#\?\s*)?set '(?P<name>[^']*)' to (?P<value>\S+)"
 )
-
-_NUMBER: Final = re.compile(r"-?[0-9]+(?:\.[0-9]+)?")  # ASCII digits only
 
 _KEYWORDS: Final[dict[str, _Value]] = {"true": True, "false": False, "null": None}
 
@@ -52,18 +51,16 @@ def properties(lines: Iterable[str]) -> dict[str, _Value]:
 def _value(text: str) -> _Value:
     """Read one value: quoted text, which may hold spaces, or the first word.
 
-    Some numbers and flags come with a leading ``+``, whose meaning is
-    unknown; local.py drops it there, and so does this. ``true``, ``false``
-    and ``null`` are read in any case, as local.py reads them.
+    A real console marks some properties with a ``+`` after the colon,
+    before the value (``timezone:+ 'CST6CDT,...'``); its meaning is unknown,
+    and it is dropped, as local.py drops it where it knew of it. ``true``,
+    ``false`` and ``null`` are read in any case, as local.py reads them.
     """
-    text = text.strip()
+    text = text.strip().removeprefix("+").lstrip()
     if text.startswith("'") and (end := text.find("'", 1)) != -1:
         return text[1:end]
     word = text.split(maxsplit=1)[0] if text else ""
-    bare = word.removeprefix("+")
-    if bare.lower() in _KEYWORDS:
-        return _KEYWORDS[bare.lower()]
-    return bare if _NUMBER.fullmatch(bare) else word
+    return _KEYWORDS.get(word.lower(), word)
 
 
 def acknowledges(line: str, name: str, value: str) -> bool:

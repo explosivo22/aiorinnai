@@ -18,7 +18,7 @@ from mashumaro import DataClassDictMixin
 
 from aiorinnai import RinnaiApiError, TimeWindow, console, models
 from aiorinnai.models import parse
-from tests.fixtures import console_reply, fixture
+from tests.fixtures import console_reply, console_sysinfo, fixture
 
 if typing.TYPE_CHECKING:
     from aiorinnai.transport import JSONObject
@@ -41,8 +41,11 @@ VALID: dict[type[DataClassDictMixin], JSONObject] = {
     models.LocalWaterHeater: dict(
         console.properties(console_reply("list").decode().splitlines())
     ),
-    models.LocalSystemInfo: {"sysinfo": {"fw": "238"}},
+    models.LocalSystemInfo: console_sysinfo(),
 }
+
+# A model whose fields are read from an object under one key of its payload.
+WRAPPED: dict[type[DataClassDictMixin], str] = {models.LocalSystemInfo: "sysinfo"}
 
 # A model read from one flat payload into other models: walk theirs instead.
 FLAT: dict[type[DataClassDictMixin], tuple[type[DataClassDictMixin], ...]] = {
@@ -98,8 +101,16 @@ def _cases() -> list[tuple[type[DataClassDictMixin], str, object]]:
 def test_a_value_of_the_wrong_kind_is_an_api_error(
     model: type[DataClassDictMixin], key: str, wrong: object
 ) -> None:
+    payload = dict(VALID[model])
+    if wrapper := WRAPPED.get(model):
+        inner = payload[wrapper]
+        assert isinstance(inner, dict)
+        payload[wrapper] = {**inner, key: wrong}
+    else:
+        payload[key] = wrong
+
     with pytest.raises(RinnaiApiError):
-        parse(model, {**VALID[model], key: wrong}, "a test payload")
+        parse(model, payload, "a test payload")
 
 
 @pytest.mark.parametrize("model", list(VALID), ids=lambda model: model.__name__)

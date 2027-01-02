@@ -12,7 +12,7 @@ import json
 import pytest
 
 from aiorinnai import console
-from tests.fixtures import console_sysinfo
+from tests.fixtures import console_reply, console_sysinfo
 
 
 def test_a_list_reply_reads_as_properties() -> None:
@@ -30,17 +30,24 @@ def test_a_list_reply_reads_as_properties() -> None:
 @pytest.mark.parametrize(
     ("line", "value"),
     [
+        # A "+" after the colon, whose meaning is unknown, marks some
+        # properties on a real console (tests/fixtures/console_list.txt).
+        ("set_domestic_temperature:+ 130 (0x82) {24h}", "130"),
+        ("schedule_holiday:+ false {74d}", False),
+        ("schedule:+ null {-}", None),
+        ("timezone:+ 'CST6CDT,M3.2.0,M11.1.0' {74d}", "CST6CDT,M3.2.0,M11.1.0"),
         ("set_domestic_temperature: +120 (0x78) {5m}", "120"),
-        ("schedule_holiday: +true {70d}", True),
+        ("model: +RUR199iN", "RUR199iN"),
         ("set_domestic_temperature: null", None),
+        ("m13:  null {-}", None),
         ("wifi_ssid: 'Home Net 5G' {1h}", "Home Net 5G"),
-        ("heater_serial_number: 'ABC123'", "ABC123"),
-        ("wifi_signal_strength: -61 {2m}", "-61"),
+        ("wifi_signal_strength:  '-70' {16m}", "-70"),
+        ("error_code:  '   ' {74d}", "   "),
+        ("zigbee_inventory:  '[]' {74d}", "[]"),
+        ("m05_fan_frequency: 0 (0x0)", "0"),
         ("error_code: ", ""),
         ("operation_enabled: TRUE {2h}", True),
         ("set_domestic_temperature: NULL", None),
-        ("m05_fan_frequency: +0 (0x0)", "0"),
-        ("model: +RUR199iN", "+RUR199iN"),
     ],
 )
 def test_each_value_form_reads_as_sent(
@@ -53,7 +60,7 @@ def test_each_value_form_reads_as_sent(
 
 
 def test_lines_that_are_not_properties_are_left_out() -> None:
-    lines = ["monitor", "help for help", "", "   : 12", "list"]
+    lines = ["# monitor", "#   help for help", "", "   : 12", "list"]
 
     assert console.properties(lines) == {}
 
@@ -127,3 +134,18 @@ def test_an_object_cut_short_is_not_mistaken_for_the_one_inside_it() -> None:
     )
 
     assert console.json_object(first_lines) is None
+
+
+def test_the_real_list_reply_reads_every_property() -> None:
+    lines = console_reply("list").decode().splitlines()
+
+    found = console.properties(lines)
+
+    assert len(found) == len(lines) == 69
+    assert "+" not in found.values()
+    assert found["set_domestic_temperature"] == "130"
+    assert found["timezone"] == "CST6CDT,M3.2.0,M11.1.0"
+    assert found["ca_info"] == (
+        '{"ca":{"revocation-date":"2021-08-23T16:17:18-07:00",'
+        '"revocation-sn":"0000000000000010"}}'
+    )
