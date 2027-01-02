@@ -39,6 +39,7 @@ PROVENANCE: Final[dict[str, str]] = {
     "console_list.txt": "captured from the maintainer's Module, 2027-01-02",
     "console_sysinfo.txt": "captured from the maintainer's Module, 2027-01-02",
     "console_set.txt": "captured from the maintainer's Module, 2027-01-02",
+    "console_set_flag.txt": "captured from the maintainer's Module, 2027-01-02",
 }
 """Where each fixture came from: captured from a real device, or hand-made.
 

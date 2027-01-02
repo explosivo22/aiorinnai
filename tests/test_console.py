@@ -94,6 +94,13 @@ def test_the_real_confirmation_acknowledges_the_set_point_sent() -> None:
     assert not console.acknowledges(line, "set_domestic_temperature", "120")
 
 
+def test_the_real_confirmation_of_a_flag_acknowledges_the_flag_sent() -> None:
+    line = console_reply("set_flag").decode()
+
+    assert console.acknowledges(line, "schedule_enabled", "true")
+    assert not console.acknowledges(line, "schedule_enabled", "false")
+
+
 @pytest.mark.parametrize(
     "line",
     [

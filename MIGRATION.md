@@ -255,7 +255,7 @@ Each command takes the `LocalWaterHeater` from `get_status`, as the cloud comman
 
 **Timing, as in `local.py`.** The client waits up to 2 seconds for the console's greeting to begin, and until it ends (its `#   help for help` line, or half a second of quiet) before sending. A reply ends when the console closes the connection, confirms the set anywhere in what it sends, sends a whole `sysinfo` object, or is quiet for 2 seconds. So a `list` from a console that keeps the connection open takes 2 seconds longer than its reply, and `check_connection` 2 seconds more on a console that sends no greeting. A reset after part of a reply keeps that part, as `local.py` does.
 
-**Unverified until tried on a real Module:** how the console confirms a flag (`true`, `false`), and that it accepts `set_priority_status` and `schedule_enabled`, which `local.py` never sent. The `list` and `sysinfo` replies, and the confirmation of a number (`#? set 'set_domestic_temperature' to 130 (0x82)`), are read from real captures.
+**Unverified until tried on a real Module:** that the console accepts `set_priority_status`, which `local.py` never sent. The `list` and `sysinfo` replies and the confirmations of a number (`#? set 'set_domestic_temperature' to 130 (0x82)`) and a flag (`#? set 'schedule_enabled' to true`) are read from real captures, so `schedule_enabled`, which `local.py` never sent either, is accepted.
 
 ### Errors
 

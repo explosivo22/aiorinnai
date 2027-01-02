@@ -42,8 +42,9 @@ type Reply = Sequence[Step]
 def acknowledge(command: str) -> Reply:
     """The console's confirmation of a ``set <name> <value>`` command.
 
-    A number is followed by its hex, as a real Module wrote
-    ``#? set 'set_domestic_temperature' to 130 (0x82)``.
+    A number is followed by its hex and a flag is not, as a real Module
+    wrote ``#? set 'set_domestic_temperature' to 130 (0x82)`` and
+    ``#? set 'schedule_enabled' to true``.
     """
     _, name, value = command.split(" ")
     written = f"{value} ({int(value):#x})" if value.isdigit() else value
