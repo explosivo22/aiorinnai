@@ -1,4 +1,4 @@
-"""The Water Heater's LAN console: reading its replies (spec 0001, Local client).
+"""The Module's LAN console: reading its replies (spec 0001, Local client).
 
 The Module runs a text console on TCP port 9798. The official app never talks
 to it (docs/reference/apk-5.1.1.md §2.5); what is known of it comes from the
@@ -26,6 +26,8 @@ _ACKNOWLEDGEMENT: Final = re.compile(
     r"(?:#\?\s*)?set '(?P<name>[^']*)' to (?P<value>\S+)"
 )
 
+_NUMBER: Final = re.compile(r"-?[0-9]+(?:\.[0-9]+)?")  # ASCII digits only
+
 _KEYWORDS: Final[dict[str, _Value]] = {"true": True, "false": False, "null": None}
 
 
@@ -50,14 +52,18 @@ def properties(lines: Iterable[str]) -> dict[str, _Value]:
 def _value(text: str) -> _Value:
     """Read one value: quoted text, which may hold spaces, or the first word.
 
-    Some values come with a leading ``+``, whose meaning is unknown; the
-    integration drops it, and so does this.
+    Some numbers and flags come with a leading ``+``, whose meaning is
+    unknown; local.py drops it there, and so does this. ``true``, ``false``
+    and ``null`` are read in any case, as local.py reads them.
     """
-    text = text.strip().removeprefix("+")
+    text = text.strip()
     if text.startswith("'") and (end := text.find("'", 1)) != -1:
         return text[1:end]
     word = text.split(maxsplit=1)[0] if text else ""
-    return _KEYWORDS.get(word, word)
+    bare = word.removeprefix("+")
+    if bare.lower() in _KEYWORDS:
+        return _KEYWORDS[bare.lower()]
+    return bare if _NUMBER.fullmatch(bare) else word
 
 
 def acknowledges(line: str, name: str, value: str) -> bool:

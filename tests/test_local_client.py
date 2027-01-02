@@ -17,7 +17,7 @@ import pytest
 
 import aiorinnai
 from tests.console_server import Chunk, Console, Reset, acknowledge, serving
-from tests.fixtures import console_reply
+from tests.fixtures import console_reply, console_sysinfo
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -38,7 +38,6 @@ async def test_get_status_lists_the_properties_into_a_snapshot() -> None:
         status = await client(console).get_status()
 
     assert console.commands == ["list"]
-    assert isinstance(status, aiorinnai.LocalWaterHeater)
     assert status.info.domestic_temperature == 120
     assert status.shadow.recirculation_duration == 15
 
@@ -147,7 +146,7 @@ async def test_a_property_the_library_cannot_read_is_an_api_error() -> None:
     async with serving(Console(lambda _: answer)) as console:
         with pytest.raises(
             aiorinnai.RinnaiApiError,
-            match=r"Water Heater at 127\.0\.0\.1 sent a status the library cannot read",
+            match="Module's console sent a status the library cannot read",
         ):
             await client(console).get_status()
 
@@ -168,17 +167,71 @@ async def test_cancelling_a_read_cancels_it() -> None:
 
         with pytest.raises(asyncio.CancelledError):
             await task
+        await asyncio.wait_for(console.client_closed.wait(), 1.0)
 
 
-async def test_a_line_longer_than_the_stream_allows_is_a_connection_error() -> None:
-    answer = [Chunk(b"x" * 70_000)]
+async def test_a_console_that_echoes_each_command_is_read_the_same() -> None:
+    status = await snapshot()
 
-    async with serving(Console(lambda _: answer, stay_open=True)) as console:
-        with pytest.raises(aiorinnai.RinnaiConnectionError, match="Cannot talk"):
+    async with serving(Console(listing, echo=True)) as listed:
+        assert (await client(listed).get_status()).info.domestic_temperature == 120
+    async with serving(Console(echo=True)) as console:
+        await client(console).stop_recirculation(status)
+
+
+async def test_an_echo_alone_is_no_answer() -> None:
+    status = await snapshot()
+
+    async with serving(Console(lambda _: [], echo=True)) as console:
+        with pytest.raises(aiorinnai.RinnaiConnectionError, match="without answering"):
+            await client(console).stop_recirculation(status)
+
+
+async def test_a_greeting_that_comes_with_the_reply_is_not_the_reply() -> None:
+    late = [Chunk(b"monitor\nhelp for help\n")]
+
+    async with serving(Console(lambda _: late, greeting=b"")) as console:
+        with pytest.raises(aiorinnai.RinnaiConnectionError, match="without answering"):
             await client(console).get_status()
 
 
-SYSINFO = {"sysinfo": {"serial-number": "ABC123", "fw": "238"}}
+async def test_a_last_line_without_a_newline_counts() -> None:
+    status = await snapshot()
+
+    def unterminated(command: str) -> Reply:
+        (chunk,) = acknowledge(command)
+        assert isinstance(chunk, Chunk)
+        return [Chunk(chunk.data.removesuffix(b"\n"))]
+
+    async with serving(Console(unterminated)) as closing:
+        await client(closing).stop_recirculation(status)
+    async with serving(Console(unterminated, stay_open=True)) as open_:
+        await client(open_).stop_recirculation(status)
+
+
+async def test_a_confirmation_after_other_lines_counts() -> None:
+    status = await snapshot()
+
+    def chatty(command: str) -> Reply:
+        return [Chunk(b"#? writing\n"), *acknowledge(command)]
+
+    async with serving(Console(chatty, stay_open=True)) as console:
+        await client(console, request_timeout=1.0).stop_recirculation(status)
+
+
+@pytest.mark.parametrize("host", ["192.168..1", "bad\x00host", "a" * 64 + ".lan"])
+async def test_a_host_that_cannot_be_one_is_a_connection_error(host: str) -> None:
+    with pytest.raises(aiorinnai.RinnaiConnectionError, match="not a host name"):
+        await aiorinnai.RinnaiLocalClient(host).check_connection()
+
+
+@pytest.mark.parametrize("port", [0, -1, 65536])
+def test_a_port_that_cannot_be_one_is_refused(port: int) -> None:
+    with pytest.raises(aiorinnai.RinnaiValidationError):
+        aiorinnai.RinnaiLocalClient("127.0.0.1", port=port)
+
+
+SYSINFO = console_sysinfo()
 
 
 @pytest.mark.parametrize(

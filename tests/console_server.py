@@ -58,6 +58,10 @@ class Console:
     greeting_pause: float = 0.0
     """Seconds before the greeting; input sent before it is thrown away."""
     hang_up_after_greeting: bool = False
+    echo: bool = False
+    """Whether the console repeats each command line before replying."""
+    client_closed: asyncio.Event = field(default_factory=asyncio.Event)
+    """Set once a client that was left the connection open closes it."""
     stay_open: bool = False
     commands: list[str] = field(default_factory=list)
     thrown_away: list[bytes] = field(default_factory=list)
@@ -84,6 +88,8 @@ class Console:
                 return
             command = line.decode().removesuffix("\n")
             self.commands.append(command)
+            if self.echo:
+                writer.write(line)
             for step in self.answer(command):
                 await asyncio.sleep(step.pause)
                 if isinstance(step, Reset):
@@ -98,6 +104,7 @@ class Console:
                 await writer.drain()
             if self.stay_open:
                 await reader.read()  # until the client closes
+                self.client_closed.set()
         finally:
             writer.close()
 

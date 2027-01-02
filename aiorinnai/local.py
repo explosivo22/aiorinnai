@@ -9,12 +9,17 @@ integration's ``local.py``, which it replaces.
 from __future__ import annotations
 
 import asyncio
+import codecs
 import logging
-from typing import TYPE_CHECKING, Final, NoReturn
+from typing import TYPE_CHECKING, Final
 
 from aiorinnai import console
 from aiorinnai.const import DEFAULT_REQUEST_TIMEOUT, LOCAL_PORT
-from aiorinnai.errors import RinnaiApiError, RinnaiConnectionError
+from aiorinnai.errors import (
+    RinnaiApiError,
+    RinnaiConnectionError,
+    RinnaiValidationError,
+)
 from aiorinnai.models import LocalSystemInfo, LocalWaterHeater, parse
 from aiorinnai.values import TemperatureUnit, checked_duration, checked_temperature
 
@@ -23,34 +28,44 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-# Once a reply has begun, this long without a line ends it: the console
-# marks no end, and the integration waits as long.
-_QUIET: Final = 2.0  # seconds
-# The command waits at most this long for the console's greeting, as the
-# integration waits: not every console sends one promptly, or at all.
-_GREETING_WAIT: Final = 2.0  # seconds
+# The console marks no end to its greeting or its replies, so each is read
+# until the console goes quiet, as the integration's local.py reads them.
+_GREETING_WAIT: Final = 2.0  # seconds for a greeting to begin; some send none
+_GREETING_QUIET: Final = 0.5  # seconds of quiet that end an unknown greeting
+_QUIET: Final = 2.0  # seconds of quiet that end a reply once it has begun
+_CHUNK: Final = 8192  # bytes a read takes at most
 # Closing waits at most this long for the console to let go.
 _CLOSE_TIMEOUT: Final = 1.0  # seconds
-# The console greets each connection with these lines.
+# The console greets each connection with these lines, the greeting ending
+# at the second; one that comes late is not part of the reply.
 _GREETING: Final = frozenset({"monitor", "help for help"})
+_SENDER: Final = "The Module's console"
 
-type _Done = Callable[[list[str]], bool]
+type _Whole = Callable[[list[str]], bool]
+"""Whether the complete lines read so far are already the whole reply."""
 
 
-def _never(_: list[str]) -> bool:
+def _until_quiet(_: list[str]) -> bool:
     return False
 
 
-def _flag(enabled: bool) -> str:  # noqa: FBT001  # a value, not an option
-    return "true" if enabled else "false"
-
-
-def _any(lines: list[str]) -> bool:
-    return bool(lines)
+def _greeted(lines: list[str]) -> bool:
+    return bool(lines) and lines[-1] == "help for help"
 
 
 def _holds_json(lines: list[str]) -> bool:
     return console.json_object("\n".join(lines)) is not None
+
+
+def _confirms(name: str, sent: str) -> _Whole:
+    def whole(lines: list[str]) -> bool:
+        return any(console.acknowledges(line, name, sent) for line in lines)
+
+    return whole
+
+
+def _flag(enabled: bool) -> str:  # noqa: FBT001  # a value, not an option
+    return "true" if enabled else "false"
 
 
 class RinnaiLocalClient:
@@ -73,9 +88,15 @@ class RinnaiLocalClient:
         Args:
             host: The Module's IP address or host name on the LAN.
             port: The console's TCP port.
-            request_timeout: Seconds one command may take, from connecting
-                to the end of its reply.
+            request_timeout: Seconds each console command may take, from
+                connecting to the end of its reply. A method that sets two
+                properties sends two commands, each with its own.
+
+        Raises:
+            RinnaiValidationError: ``port`` is not a TCP port.
         """
+        if not 0 < port < 65536:  # noqa: PLR2004  # the TCP port range
+            raise RinnaiValidationError(f"{port} is not a TCP port")
         self._host = host
         self._port = port
         self._timeout = request_timeout
@@ -89,13 +110,11 @@ class RinnaiLocalClient:
             RinnaiApiError: The console listed no properties, or one the
                 library cannot read.
         """
-        lines = await self._exchange("list", done=_never)
+        lines = await self._exchange("list", whole=_until_quiet)
         properties = console.properties(lines)
         if not properties:
-            raise RinnaiApiError(
-                f"The Water Heater at {self._host} listed no properties"
-            )
-        return parse(LocalWaterHeater, properties, "a status", sender=self._sender)
+            raise RinnaiApiError(f"{_SENDER} listed no properties")
+        return parse(LocalWaterHeater, properties, "a status", sender=_SENDER)
 
     async def get_system_info(self) -> LocalSystemInfo:
         """Read what the Module's console answers to ``sysinfo``.
@@ -105,16 +124,17 @@ class RinnaiLocalClient:
                 not answer in time.
             RinnaiApiError: The console's answer holds no JSON object.
         """
-        lines = await self._exchange("sysinfo", done=_holds_json)
+        lines = await self._exchange("sysinfo", whole=_holds_json)
         found = console.json_object("\n".join(lines))
         if found is None:
-            raise RinnaiApiError(f"{self._sender} sent no system info")
-        return parse(LocalSystemInfo, found, "its system info", sender=self._sender)
+            raise RinnaiApiError(f"{_SENDER} sent no system info")
+        return parse(LocalSystemInfo, found, "its system info", sender=_SENDER)
 
     async def check_connection(self) -> None:
-        """Check that a Water Heater's console answers at the host, quickly.
+        """Check that a Module's console answers at the host.
 
-        Reads its system info, as a config flow's test of the host needs.
+        Reads its system info, as a config flow's test of the host needs. It
+        takes up to 2 seconds more on a console that sends no greeting.
 
         Raises:
             RinnaiConnectionError: The console could not be reached, or did
@@ -288,103 +308,117 @@ class RinnaiLocalClient:
         """
         await self._set("do_maintenance_retrieval", "true")
 
-    async def _set(self, name: str, sent: str) -> None:
-        """Set one property, and check that the console confirms it."""
-        reply = (await self._exchange(f"set {name} {sent}", done=_any))[0]
-        if not console.acknowledges(reply, name, sent):
+    async def _set(self, name: str, value: str) -> None:
+        """Set one property, and check that the console confirms the value sent."""
+        confirmed = _confirms(name, value)
+        lines = await self._exchange(f"set {name} {value}", whole=confirmed)
+        if not confirmed(lines):
             raise RinnaiApiError(
-                f"{self._sender} did not confirm setting {name} to {sent}: "
-                f"{reply[:80]!r}"
+                f"{_SENDER} did not confirm setting {name} to {value}: "
+                f"{' / '.join(lines)[:80]!r}"
             )
 
-    @property
-    def _sender(self) -> str:
-        return f"The Water Heater at {self._host}"
-
-    async def _exchange(self, command: str, *, done: _Done) -> list[str]:
+    async def _exchange(self, command: str, *, whole: _Whole) -> list[str]:
         """Send ``command`` on a connection of its own; return its reply's lines.
 
-        The reply leaves out the greeting and any echo of the command. It
-        ends when ``done`` says so, when the console closes the connection,
-        or once it has been quiet for a while.
+        The reply leaves out the greeting, any echo of the command, and blank
+        lines. It ends when ``whole`` says so, when the console closes the
+        connection, or once it has been quiet for a while.
         """
         verb = command.split(" ", 1)[0]
+        writer: asyncio.StreamWriter | None = None
         try:
             async with asyncio.timeout(self._timeout):
-                reader, writer = await asyncio.open_connection(self._host, self._port)
-                try:
-                    if not await _greeted(reader):
-                        _hung_up(self._sender, verb)
+                reader, writer = await _connect(self._host, self._port)
+                await _read(reader, _GREETING_WAIT, _GREETING_QUIET, _greeted)
+                if reader.at_eof():
+                    lines = []
+                else:
                     writer.write(f"{command}\n".encode())
                     await writer.drain()
-                    lines = await _reply(reader, command, done)
-                finally:
-                    await _close(writer)
+                    reply = await _read(reader, None, _QUIET, whole)
+                    lines = [
+                        line
+                        for line in reply
+                        if line != command and line not in _GREETING
+                    ]
         except TimeoutError as err:
             raise RinnaiConnectionError(
-                f"{self._sender} did not answer {verb!r} in time"
+                f"{_SENDER} did not answer {verb!r} in time"
             ) from err
-        except (OSError, asyncio.LimitOverrunError) as err:
+        except OSError as err:
             raise RinnaiConnectionError(
-                f"Cannot talk to the Water Heater at {self._host}: {err}"
+                f"Cannot talk to the Module's console: {type(err).__name__}"
             ) from err
         except UnicodeDecodeError as err:
             raise RinnaiApiError(
-                f"{self._sender} answered {verb!r} with text that is not UTF-8"
+                f"{_SENDER} answered {verb!r} with text that is not UTF-8"
             ) from err
+        finally:
+            # Outside the command's deadline, so that a deadline reached
+            # while closing cannot undo a reply already in hand.
+            if writer is not None:
+                await _close(writer)
         if not lines:
-            _hung_up(self._sender, verb)
+            raise RinnaiConnectionError(
+                f"{_SENDER} closed the connection without answering {verb!r}"
+            )
         return lines
 
 
-def _hung_up(sender: str, verb: str) -> NoReturn:
-    raise RinnaiConnectionError(
-        f"{sender} closed the connection without answering {verb!r}"
-    )
-
-
-async def _greeted(reader: asyncio.StreamReader) -> bool:
-    """Wait for the greeting to end, or a little while; False if the console hung up."""
+async def _connect(
+    host: str, port: int
+) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+    """Open the connection; a host name that cannot be one is a connection error."""
     try:
-        async with asyncio.timeout(_GREETING_WAIT):
-            while (await reader.readuntil(b"\n")).strip() != b"help for help":
-                continue  # the greeting's first line
-    except TimeoutError:
-        _LOGGER.debug("The console sent no greeting; sending the command anyway")
-    except asyncio.IncompleteReadError:
-        return False
-    return True
+        return await asyncio.open_connection(host, port)
+    except ValueError as err:  # a malformed host name, such as an empty label
+        raise RinnaiConnectionError(
+            f"Cannot reach the Module's console: {host!r} is not a host name"
+        ) from err
 
 
-async def _reply(reader: asyncio.StreamReader, command: str, done: _Done) -> list[str]:
-    """Read the reply to ``command``, a line at a time."""
-    lines: list[str] = []
-    while not (lines and done(lines)):
+async def _read(
+    reader: asyncio.StreamReader,
+    first_wait: float | None,
+    quiet: float,
+    whole: _Whole,
+) -> list[str]:
+    """Read lines until the console goes quiet, closes, or ``whole`` says so.
+
+    Waits up to ``first_wait`` seconds (None: no limit but the command's
+    deadline) for the first bytes, then ``quiet`` seconds for each more.
+    ``whole`` sees only complete lines; a last line without a newline
+    counts once the reading ends.
+    """
+    decoder = codecs.getincrementaldecoder("utf-8")()
+    text = ""
+    wait = first_wait
+    while not whole(_stripped(text.rpartition("\n")[0])):
+        window = asyncio.timeout(wait)
         try:
-            async with asyncio.timeout(_QUIET if lines else None):
-                raw = await reader.readuntil(b"\n")
+            async with window:
+                chunk = await reader.read(_CHUNK)
         except TimeoutError:
-            break  # quiet after a reply: the reply is whole
-        except asyncio.IncompleteReadError as err:
-            raw = err.partial  # the console closed the connection
-            _take(lines, raw, command)
+            if not window.expired():
+                raise  # the socket's own timeout, not quiet
             break
         except ConnectionResetError:
             # Some consoles reset the connection instead of closing it after
-            # replying (the integration's fix for slow consoles); what came
-            # before is the whole reply.
-            if lines:
+            # replying, as local.py found; what came before is the reply.
+            if text:
                 break
             raise
-        _take(lines, raw, command)
-    return lines
+        if not chunk:
+            break
+        text += decoder.decode(chunk)
+        wait = quiet
+    return _stripped(text + decoder.decode(b"", final=True))
 
 
-def _take(lines: list[str], raw: bytes, command: str) -> None:
-    """Add a line to the reply, unless it is the greeting, an echo or blank."""
-    line = raw.decode().strip()
-    if line and line != command and line not in _GREETING:
-        lines.append(line)
+def _stripped(text: str) -> list[str]:
+    """Split ``text`` into lines, trimmed, without blank ones."""
+    return [line.strip() for line in text.splitlines() if line.strip()]
 
 
 async def _close(writer: asyncio.StreamWriter) -> None:

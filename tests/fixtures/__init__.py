@@ -36,3 +36,10 @@ def fixture(name: str) -> JSONObject:
 def console_reply(name: str) -> bytes:
     """Return ``tests/fixtures/console_<name>.txt``, a LAN console reply."""
     return (_HERE / f"console_{name}.txt").read_bytes()
+
+
+def console_sysinfo() -> dict[str, object]:
+    """The JSON object in ``tests/fixtures/console_sysinfo.txt``, parsed afresh."""
+    text = console_reply("sysinfo").decode().removeprefix("#? ")
+    loaded: dict[str, object] = json.loads(text)
+    return loaded

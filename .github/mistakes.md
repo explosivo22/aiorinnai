@@ -14,6 +14,18 @@ Read this before making any change. Append new entries at the top (newest first)
 
 ## Entries
 
+### 2027-01-02 — Resolved a ticket with departures from its reference undecided, again
+- **What went wrong:** Slice 11 landed `resolved` with a dozen differences from the integration's `local.py` (line framing, the confirmation read from one line, quoted values, timeouts, `raw` as text) chosen by the agent and recorded only as notes. The 2027-01-01 entry's rule said "the app"; the app has no LAN control, so the check was skipped.
+- **Root cause:** Read "the app" literally, when the rule means whatever the ticket names as the behaviour to match.
+- **Rule next time:** Before resolving, diff the code against the ticket's reference (the app, or where it is silent the reference the ticket names) and list every difference; each is a maintainer decision, matches the reference, or follows a library-wide rule cited by number.
+- **Files:** `docs/specs/0001-ground-up-rebuild/issues/11-local-client.md`, `aiorinnai/local.py`
+
+### 2027-01-02 — A public method let a raw exception out
+- **What went wrong:** `RinnaiLocalClient` caught `OSError` and `TimeoutError` around `open_connection`, but a malformed host (`192.168..1`) raised `UnicodeError` and a bad port `OverflowError` straight to the caller.
+- **Root cause:** Mapped the exceptions of the network, not of the arguments the call is given.
+- **Rule next time:** For each call at the boundary, list what its arguments can make it raise (encoding, range, type) as well as the network's failures, and test a bad value of each (§7.2.1).
+- **Files:** `aiorinnai/local.py`
+
 ### 2027-01-01 — Marked a ticket resolved with departures from the app undecided
 - **What went wrong:** Slice 10 landed with `Status: resolved` while the ticket itself listed a departure from the app as "open for the maintainer" (the SDK extras not sent), and a second (Change Password's old password) was only an agent's note.
 - **Root cause:** Treated writing a departure down as enough; §5.2 rule 9 says documenting one does not make it chosen.

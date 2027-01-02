@@ -13,12 +13,10 @@ from aiorinnai import (
     LocalSystemInfo,
     LocalWaterHeater,
     RinnaiApiError,
-    WaterHeaterInfo,
-    WaterHeaterShadow,
     console,
 )
 from aiorinnai.models import parse
-from tests.fixtures import console_reply
+from tests.fixtures import console_reply, console_sysinfo
 
 
 def properties(**changed: str | bool | None) -> dict[str, str | bool | None]:
@@ -34,8 +32,6 @@ def status(**changed: str | bool | None) -> LocalWaterHeater:
 def test_a_list_reply_reads_as_the_clouds_info_and_shadow() -> None:
     water_heater = status()
 
-    assert isinstance(water_heater.info, WaterHeaterInfo)
-    assert isinstance(water_heater.shadow, WaterHeaterShadow)
     assert water_heater.info.domestic_temperature == 120
     assert water_heater.info.model == "RUR199iN"
     assert water_heater.info.wifi_ssid == "Home Net"
@@ -65,16 +61,24 @@ def test_raw_keeps_every_property_as_sent() -> None:
     water_heater = status()
 
     assert water_heater.raw == properties()
-    assert water_heater.raw["temperature_table"] == "A"
+    assert water_heater.raw["temperature_table"] == "A"  # no model reads it
+    assert water_heater.raw["m04_combustion_cycles"] == "3456"  # text, as listed
 
 
 def test_raw_stays_out_of_repr_and_equality() -> None:
     water_heater = status()
     other = parse(LocalWaterHeater, {**properties(), "extra": "1"}, "a status")
 
-    assert "Home Net" not in repr(LocalSystemInfo(raw={"ssid": "Home Net"}))
     assert "temperature_table" not in repr(water_heater)
     assert water_heater == other
+
+
+def test_system_info_is_its_object_kept_out_of_repr() -> None:
+    """Its raw is its only content, so it stays in equality (§6.3)."""
+    info = LocalSystemInfo(raw={"ssid": "Home Net"})
+
+    assert "Home Net" not in repr(info)
+    assert info != LocalSystemInfo(raw={"ssid": "Other"})
 
 
 def test_temperature_options_follow_the_reported_limits() -> None:
@@ -117,7 +121,7 @@ def test_a_value_of_the_wrong_kind_is_an_api_error(
 
 
 def test_system_info_keeps_the_object_as_sent() -> None:
-    sent = {"sysinfo": {"serial-number": "ABC123", "fw": "238"}}
+    sent = console_sysinfo()
 
     info = parse(LocalSystemInfo, sent, "its system info")
 

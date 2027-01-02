@@ -1,0 +1,1 @@
+#? {"sysinfo": {"serial-number": "ABC1234567", "fw": "238"}}

@@ -102,7 +102,9 @@ SENSITIVE_KEYS: Final = frozenset(
         "key",
         "principalIdentifier",
         "serial",
+        "serial-number",
         "serial_id",
+        "serial_number",
         "sessionIdentifier",
         "thingName",
         "thing_name",
@@ -629,7 +631,7 @@ class WaterHeaterShadow(_Model):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class LocalWaterHeater(_Model):
-    """A snapshot of a Water Heater read over the LAN, from its console's ``list``.
+    """A snapshot of a Water Heater read over the LAN, from its Module's console.
 
     The console names its properties as the cloud's ``Device.info`` and
     ``Device.shadow`` do, so both are read from the same reply, into the same
@@ -643,7 +645,13 @@ class LocalWaterHeater(_Model):
     raw: dict[str, Any] = field(
         default_factory=dict, repr=False, compare=False, metadata=_RAW
     )
-    """Every property the console listed, as sent, for diagnostics."""
+    """Every property the console listed, for diagnostics.
+
+    Each value as the console listed it, read as `WaterHeaterInfo` reads
+    them: text, with ``true``, ``false`` and ``null`` as True, False and
+    None, and without the hex, age and leading ``+`` that follow or precede
+    some values. A number stays text, such as ``"2412"``.
+    """
 
     @classmethod
     @override
@@ -676,12 +684,14 @@ class LocalWaterHeater(_Model):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class LocalSystemInfo(_Model):
-    """What a Water Heater's LAN console answers to ``sysinfo``.
+    """What a Module's console answers to ``sysinfo``.
 
     Only the JSON object as sent, until a real reply shows which keys it
     holds (spec 0001, slice 11).
     """
 
+    # Unlike the other models' raw, this is the model's only content, so it
+    # stays in equality: two different replies must not compare equal.
     raw: dict[str, Any] = field(repr=False, metadata=_RAW)
     """The JSON object the console sent."""
 

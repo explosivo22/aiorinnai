@@ -20,9 +20,16 @@ from aiorinnai import (
     ModuleStatus,
     RinnaiApiError,
     WaterHeater,
+    console,
 )
 from aiorinnai.models import parse
-from tests.fixtures import NAMES, NOT_GRAPHQL, fixture
+from tests.fixtures import (
+    NAMES,
+    NOT_GRAPHQL,
+    console_reply,
+    console_sysinfo,
+    fixture,
+)
 from tests.selection import DOCUMENTS
 
 if TYPE_CHECKING:
@@ -447,11 +454,28 @@ def test_redacting_the_sensitive_keys_leaves_no_personal_data(name: str) -> None
     assert not PERSONAL & set(leaves(redacted))
 
 
-def test_every_sensitive_key_is_a_field_the_cloud_sends() -> None:
-    """Guards the list against typos: each key must name a selected field."""
+def test_redacting_the_console_replies_leaves_no_identifiers() -> None:
+    listed = console.properties(console_reply("list").decode().splitlines())
+    identifiers = {"ABC1234567", "Home Net"}
+    assert identifiers <= set(leaves(listed)) | set(leaves(console_sysinfo()))
+
+    redacted = [
+        redact(listed, SENSITIVE_KEYS),
+        redact(console_sysinfo(), SENSITIVE_KEYS),
+    ]
+
+    assert not identifiers & set(leaves(redacted))
+
+
+def test_every_sensitive_key_is_a_field_the_cloud_or_console_sends() -> None:
+    """Guards the list against typos: each key must name a field sent."""
     fields = set(" ".join(DOCUMENTS.values()).split())
     for name in NOT_GRAPHQL:
         fields |= set(fixture(name))
+    fields |= set(console.properties(console_reply("list").decode().splitlines()))
+    sysinfo = console_sysinfo()["sysinfo"]
+    assert isinstance(sysinfo, dict)
+    fields |= set(sysinfo)
 
     assert fields >= SENSITIVE_KEYS
 

@@ -2,6 +2,7 @@ list
                                  model:  'RUR199iN' {93m}
                module_firmware_version:  '238' {93m}
                   heater_serial_number:  'ABC1234567' {93m}
+                         serial_number:  'ABC1234567' {93m}
                   domestic_temperature:  120 (0x78) {2m}
               set_domestic_temperature:  +120 (0x78) {2m}
           minimum_domestic_temperature:  98 (0x62) {93m}

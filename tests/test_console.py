@@ -12,6 +12,7 @@ import json
 import pytest
 
 from aiorinnai import console
+from tests.fixtures import console_sysinfo
 
 
 def test_a_list_reply_reads_as_properties() -> None:
@@ -36,6 +37,10 @@ def test_a_list_reply_reads_as_properties() -> None:
         ("heater_serial_number: 'ABC123'", "ABC123"),
         ("wifi_signal_strength: -61 {2m}", "-61"),
         ("error_code: ", ""),
+        ("operation_enabled: TRUE {2h}", True),
+        ("set_domestic_temperature: NULL", None),
+        ("m05_fan_frequency: +0 (0x0)", "0"),
+        ("model: +RUR199iN", "+RUR199iN"),
     ],
 )
 def test_each_value_form_reads_as_sent(
@@ -89,7 +94,7 @@ def test_any_other_reply_does_not_acknowledge_the_set(line: str) -> None:
     assert not console.acknowledges(line, "set_domestic_temperature", "120")
 
 
-SYSINFO = {"sysinfo": {"serial-number": "ABC123", "fw": "238"}}
+SYSINFO = console_sysinfo()
 
 
 @pytest.mark.parametrize(

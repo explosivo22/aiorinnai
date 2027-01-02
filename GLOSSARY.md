@@ -14,6 +14,10 @@ _Avoid_: Device, heater, unit, appliance
 The Control-R WiFi adapter fitted to a **Water Heater**, which connects it to the cloud and to the local network and carries its own firmware.
 _Avoid_: Controller, gateway, adapter, thing
 
+**Console**:
+The **Module**'s text interface on the local network (TCP port 9798), which takes commands such as `list` and `set` without the cloud; the official app never uses it.
+_Avoid_: LAN API, local API, telnet
+
 ### Account
 
 **Account**:
