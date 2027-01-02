@@ -453,6 +453,9 @@ async def test_cancelling_get_water_heaters_cancels_its_reads(
         await poll
 
 
+CLIENT = aiorinnai.RinnaiClient
+"""The client whose methods REQUESTS calls (tests/test_error_categories.py)."""
+
 # Every read by method name, with valid arguments, for the tests that apply to
 # all. tests/test_error_categories.py checks every method is here.
 type Call = Callable[[aiorinnai.RinnaiClient], Awaitable[object]]

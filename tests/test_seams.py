@@ -15,7 +15,16 @@ import pytest
 import aiorinnai
 
 TESTS = Path(__file__).resolve().parent
-SEAM_1 = sorted([*TESTS.glob("test_client*.py"), TESTS / "test_local_client.py"])
+# Seam 1: the client tests by name, and every module with a REQUESTS table
+# (tests/test_error_categories.py), whatever its name.
+SEAM_1 = sorted(
+    {*TESTS.glob("test_client*.py")}
+    | {
+        path
+        for path in TESTS.glob("test_*.py")
+        if "\nREQUESTS" in path.read_text("utf-8")
+    }
+)
 
 # (file, name) imports a seam-1 test may make beyond ``__all__``, each with
 # its reason. Keep this short: prefer moving the test to a module-level file.

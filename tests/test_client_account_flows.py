@@ -387,6 +387,9 @@ async def test_a_code_or_password_the_app_would_refuse_sends_nothing(
     assert not mock.requests
 
 
+CLIENT = aiorinnai.RinnaiClient
+"""The client whose methods REQUESTS calls (tests/test_error_categories.py)."""
+
 # Each flow by method name, with valid arguments, for the tests that apply to
 # each. tests/test_error_categories.py checks every method is here.
 type Call = Callable[[aiorinnai.RinnaiClient], Awaitable[None]]

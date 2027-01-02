@@ -14,13 +14,15 @@ import socket
 from typing import TYPE_CHECKING
 
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 import aiorinnai
 from tests.console_server import Chunk, Console, Reset, acknowledge, serving
 from tests.fixtures import console_reply, console_sysinfo
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Awaitable, Callable
 
     from tests.console_server import Reply
 
@@ -472,6 +474,9 @@ async def test_request_maintenance_retrieval_sends_its_flag() -> None:
     assert console.commands == ["set do_maintenance_retrieval true"]
 
 
+CLIENT = aiorinnai.RinnaiLocalClient
+"""The client whose methods REQUESTS calls (tests/test_error_categories.py)."""
+
 # Each public method, called as a consumer would, for the error-category
 # tests below; tests/test_error_categories.py checks every method is here.
 REQUESTS: dict[
@@ -536,3 +541,46 @@ async def test_each_method_raises_an_api_error_on_an_answer_it_cannot_use(
     async with serving(Console(lambda _: answer)) as console:
         with pytest.raises(aiorinnai.RinnaiApiError):
             await call(name, client(console), status)
+
+
+def resolve_offline(host: object, *_: object, **__: object) -> object:
+    """Stand in for name resolution: encode as the resolver does, then find nothing.
+
+    The real ``socket.getaddrinfo`` encodes a name with IDNA before it asks
+    the network, so a malformed name fails the same way here; a name that
+    encodes is reported unknown, with no lookup sent.
+    """
+    if isinstance(host, str):
+        host.encode("idna")
+    raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
+
+
+async def library_error(call: Awaitable[None]) -> aiorinnai.RinnaiError | None:
+    """Await ``call``; return the library error it raised, letting any other out."""
+    try:
+        await call
+    except aiorinnai.RinnaiError as err:
+        return err
+    return None
+
+
+@settings(max_examples=200, deadline=None)
+@given(host=st.text(min_size=1, max_size=300))
+def test_no_host_raises_anything_but_a_library_error(host: str) -> None:
+    """Invariant: whatever the host, only a RinnaiError leaves the client."""
+    local = aiorinnai.RinnaiLocalClient(host, request_timeout=1.0)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(socket, "getaddrinfo", resolve_offline)
+        failure = asyncio.run(library_error(local.check_connection()))
+
+    assert isinstance(failure, aiorinnai.RinnaiError)
+
+
+@given(port=st.integers())
+def test_no_port_raises_anything_but_a_validation_error(port: int) -> None:
+    """Invariant: a port is a client, or the validation error, never another error."""
+    try:
+        aiorinnai.RinnaiLocalClient("127.0.0.1", port=port)
+    except aiorinnai.RinnaiValidationError:
+        assert not 0 < port < 65536

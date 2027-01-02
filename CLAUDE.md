@@ -13,6 +13,7 @@ Async Python client for Rinnai Control-R water heaters: Cognito auth, AppSync Gr
 - **Changing anything the integration uses:** update `MIGRATION.md` in the same commit. `tests/test_integration_imports.py` goes red on any integration import you break.
 
 ## Rules no config file shows
+- Run tools from the venv: `.venv/bin/python -m pytest` (or `-m ruff`, `-m mypy`); the project installs with pip, not uv.
 - Versioning is SimVer (https://simversion.github.io/): `0.MAJOR.UPDATE`. Breaking changes bump the middle number; everything else bumps the last. No pre-release suffixes.
 - Never edit `__version__` unless asked: the release workflow publishes whenever it changes.
 - Read `aiorinnai.__version__` at call time: `__init__.py` sets it after its imports, so it is unset while submodules load, and package metadata can lag it. Recommend the bump instead.

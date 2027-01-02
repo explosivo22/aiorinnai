@@ -235,6 +235,9 @@ async def test_details_the_cloud_do_not_confirm_are_an_api_error(
         await client(session).update_account(account(), **GOOD_PHONE)
 
 
+CLIENT = aiorinnai.RinnaiClient
+"""The client whose methods REQUESTS calls (tests/test_error_categories.py)."""
+
 # Both mutations by method name, with valid arguments, for the tests that
 # apply to each. tests/test_error_categories.py checks every method is here.
 type Call = Callable[[aiorinnai.RinnaiClient], Awaitable[None]]

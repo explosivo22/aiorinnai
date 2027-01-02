@@ -1,0 +1,68 @@
+"""Tests for scripts/capture_console.py, run against a fake console here."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+from tests.console_server import Chunk, Console, Reply, serving
+from tests.fixtures import console_reply
+
+SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "capture_console.py"
+_spec = importlib.util.spec_from_file_location("capture_console", SCRIPT)
+assert _spec is not None
+assert _spec.loader is not None
+capture_console = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(capture_console)
+
+
+def test_without_a_host_it_prints_usage_and_exits_2() -> None:
+    result = subprocess.run(  # noqa: S603 - runs the repo's own script
+        [sys.executable, SCRIPT], capture_output=True, text=True, check=False
+    )
+
+    assert result.returncode == 2
+    assert "HOST" in result.stderr
+
+
+def answer(command: str) -> Reply:
+    return [Chunk(console_reply("list" if command == "list" else "sysinfo"))]
+
+
+async def test_it_captures_each_reply_as_sent_greeting_included() -> None:
+    async with serving(Console(answer)) as fake:
+        replies = await capture_console.capture("127.0.0.1", fake.port)
+
+    assert fake.commands == ["list", "sysinfo"]
+    assert replies == {
+        "list": "monitor\nhelp for help\n" + console_reply("list").decode(),
+        "sysinfo": "monitor\nhelp for help\n" + console_reply("sysinfo").decode(),
+    }
+
+
+def test_scrub_replaces_each_sensitive_value_in_both_replies() -> None:
+    replies = {
+        "list": "heater_serial_number: 'ABC1234567' {93m}\nwifi_ssid: 'Home Net'\n",
+        "sysinfo": "#? "
+        + json.dumps({"sysinfo": {"serial-number": "ABC1234567", "fw": "238"}}),
+    }
+
+    scrubbed = capture_console.scrub(replies)
+
+    assert scrubbed == {
+        "list": "heater_serial_number: 'heater_serial_number-1' {93m}\n"
+        "wifi_ssid: 'wifi_ssid-2'\n",
+        "sysinfo": "#? "
+        + json.dumps(
+            {"sysinfo": {"serial-number": "heater_serial_number-1", "fw": "238"}}
+        ),
+    }
+
+
+def test_scrub_without_sensitive_values_changes_nothing() -> None:
+    replies = {"list": "domestic_temperature: 120 (0x78)\n"}
+
+    assert capture_console.scrub(replies) == replies

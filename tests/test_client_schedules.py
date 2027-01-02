@@ -455,6 +455,9 @@ async def test_a_toggle_the_cloud_does_not_confirm_is_an_api_error(
         )
 
 
+CLIENT = aiorinnai.RinnaiClient
+"""The client whose methods REQUESTS calls (tests/test_error_categories.py)."""
+
 # Every schedule call by method name, with valid arguments, for the tests that
 # apply to all. tests/test_error_categories.py checks every method is here.
 type Call = Callable[[aiorinnai.RinnaiClient], Awaitable[object]]

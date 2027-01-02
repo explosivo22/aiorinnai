@@ -296,6 +296,9 @@ async def test_a_timezone_off_the_apps_list_sends_nothing(
     assert not mock.requests
 
 
+CLIENT = aiorinnai.RinnaiClient
+"""The client whose methods REQUESTS calls (tests/test_error_categories.py)."""
+
 # Every command by method name, with valid arguments, for the tests that apply
 # to them all. tests/test_error_categories.py checks every method is here.
 type Command = Callable[
