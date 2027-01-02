@@ -87,6 +87,13 @@ def test_a_set_is_acknowledged_by_the_console_naming_what_it_set(
     assert console.acknowledges(line, name, value)
 
 
+def test_the_real_confirmation_acknowledges_the_set_point_sent() -> None:
+    line = console_reply("set").decode()
+
+    assert console.acknowledges(line, "set_domestic_temperature", "130")
+    assert not console.acknowledges(line, "set_domestic_temperature", "120")
+
+
 @pytest.mark.parametrize(
     "line",
     [

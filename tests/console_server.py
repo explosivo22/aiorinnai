@@ -40,9 +40,14 @@ type Reply = Sequence[Step]
 
 
 def acknowledge(command: str) -> Reply:
-    """The console's confirmation of a ``set <name> <value>`` command."""
+    """The console's confirmation of a ``set <name> <value>`` command.
+
+    A number is followed by its hex, as a real Module wrote
+    ``#? set 'set_domestic_temperature' to 130 (0x82)``.
+    """
     _, name, value = command.split(" ")
-    return [Chunk(f"#? set '{name}' to {value}\n".encode())]
+    written = f"{value} ({int(value):#x})" if value.isdigit() else value
+    return [Chunk(f"#? set '{name}' to {written}\n".encode())]
 
 
 @dataclass

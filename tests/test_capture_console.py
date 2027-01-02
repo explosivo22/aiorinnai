@@ -104,7 +104,8 @@ async def test_resend_sends_the_listed_value_back_and_captures_the_reply() -> No
 
     assert fake.commands == ["list", "set set_domestic_temperature 130", "sysinfo"]
     assert replies["set"] == (
-        "# monitor\n#   help for help\n#? set 'set_domestic_temperature' to 130\n"
+        "# monitor\n#   help for help\n"
+        "#? set 'set_domestic_temperature' to 130 (0x82)\n"
     )
 
 
