@@ -212,8 +212,9 @@ The exact names are defined in `errors.py`. The four categories and their meanin
    except TimeoutError as err:
        raise RinnaiConnectionError("Timed out talking to the Rinnai cloud") from err
    except aiohttp.ClientError as err:
-       raise RinnaiConnectionError(f"Cannot reach the Rinnai cloud: {err}") from err
+       raise RinnaiConnectionError(f"Cannot reach the Rinnai cloud: {_failure(err)}") from err
    ```
+   A message says in words what failed ("Connection refused", "it closed the connection"), for someone reading it in Home Assistant. Never an exception's class name (`gaierror`, `ClientConnectorError`), and never `str(err)` of an OS or aiohttp error, which can hold the address (§10). The exception stays chained with `from err` for whoever debugs it. *(project convention)*
 2. Catch narrowly, and keep the `try` body as small as possible. [PEP 8](https://peps.python.org/pep-0008/#programming-recommendations)
    - Never write bare `except:`; it catches `SystemExit` and `KeyboardInterrupt`.
    - Never write `except Exception` / `except BaseException` in library code ([BLE001](https://docs.astral.sh/ruff/rules/blind-except/)). The one exception is a top-level guard around a user callback (§8.6), which logs and does not re-raise.

@@ -6,6 +6,7 @@ Only the network is faked, with aioresponses.
 from __future__ import annotations
 
 import asyncio
+import errno
 import logging
 from typing import TYPE_CHECKING
 
@@ -175,6 +176,39 @@ async def test_a_connection_failure_that_persists_raises_a_connection_error(
 
     assert caught.value.__cause__ is failure
     assert len(sent(mock, "GET", SHADOW_URL)) == 2
+
+
+@pytest.mark.parametrize(
+    ("failure", "words"),
+    [
+        (TimeoutError(), "it did not answer in time"),
+        (aiohttp.ServerTimeoutError(), "it did not answer in time"),
+        (aiohttp.ServerDisconnectedError(), "it closed the connection"),
+        (aiohttp.ClientOSError(errno.ECONNREFUSED, "refused"), "Connection refused"),
+        (aiohttp.ClientConnectionError(), "the connection failed"),
+        (aiohttp.ClientPayloadError("truncated"), "the response was cut short"),
+        (aiohttp.InvalidURL("x"), "the connection failed"),
+    ],
+    ids=[
+        "timeout",
+        "server-timeout",
+        "disconnected",
+        "refused",
+        "other",
+        "payload",
+        "client",
+    ],
+)
+async def test_a_connection_failure_is_named_in_words(
+    mock: aioresponses, transport: Transport, failure: Exception, words: str
+) -> None:
+    mock.get(SHADOW_URL, exception=failure, repeat=True)
+
+    with pytest.raises(aiorinnai.RinnaiConnectionError) as caught:
+        await transport.request_json("GET", SHADOW_URL)
+
+    assert str(caught.value).endswith(f": {words}")
+    assert type(failure).__name__ not in str(caught.value)
 
 
 @pytest.mark.parametrize("retries", [0, 3])

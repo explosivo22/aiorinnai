@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from typing import TYPE_CHECKING, Any, Final, Literal, Protocol
 from urllib.parse import urlsplit
 
@@ -37,6 +38,21 @@ _LOGGER = logging.getLogger(__name__)
 _RETRYABLE: Final = (TimeoutError, aiohttp.ClientConnectionError)
 
 _CLIENT_ERROR: Final = 400
+
+
+def _failure(err: Exception) -> str:
+    """Say in words what failed; the exception itself stays chained."""
+    if isinstance(err, TimeoutError):
+        return "it did not answer in time"
+    if isinstance(err, aiohttp.ServerDisconnectedError):
+        return "it closed the connection"
+    if isinstance(err, aiohttp.ClientPayloadError):
+        return "the response was cut short"
+    if isinstance(err, OSError) and err.errno:
+        return os.strerror(err.errno)
+    return "the connection failed"
+
+
 _UNAUTHORIZED: Final = 401
 _FORBIDDEN: Final = 403
 _TOO_MANY_REQUESTS: Final = 429
@@ -303,14 +319,13 @@ class Transport:
                 failures += 1
                 if failures > self._connection_retries:
                     raise RinnaiConnectionError(
-                        f"Cannot reach the Rinnai cloud for {target}: "
-                        f"{type(err).__name__}"
+                        f"Cannot reach the Rinnai cloud for {target}: {_failure(err)}"
                     ) from err
                 _LOGGER.debug("Retrying %s after %s", target, type(err).__name__)
             except aiohttp.ClientError as err:
                 raise RinnaiConnectionError(
                     f"Lost the connection to the Rinnai cloud for {target}: "
-                    f"{type(err).__name__}"
+                    f"{_failure(err)}"
                 ) from err
 
     async def _send(

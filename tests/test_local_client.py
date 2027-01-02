@@ -118,8 +118,28 @@ def refused_port() -> int:
 async def test_a_refused_connection_is_a_connection_error() -> None:
     local = aiorinnai.RinnaiLocalClient("127.0.0.1", port=refused_port())
 
-    with pytest.raises(aiorinnai.RinnaiConnectionError, match="Cannot talk"):
+    with pytest.raises(aiorinnai.RinnaiConnectionError) as caught:
         await local.get_status()
+
+    assert (
+        str(caught.value) == "Cannot talk to the Module's console: Connection refused"
+    )
+
+
+async def test_a_failure_the_system_gives_no_number_is_named_in_words(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def lost(*_: object, **__: object) -> object:
+        raise ConnectionResetError
+
+    monkeypatch.setattr(asyncio, "open_connection", lost)
+
+    with pytest.raises(aiorinnai.RinnaiConnectionError) as caught:
+        await aiorinnai.RinnaiLocalClient("127.0.0.1").get_status()
+
+    assert str(caught.value) == (
+        "Cannot talk to the Module's console: the connection failed"
+    )
 
 
 async def test_a_reset_before_any_reply_is_a_connection_error() -> None:

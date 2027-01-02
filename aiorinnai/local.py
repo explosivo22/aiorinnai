@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import codecs
 import logging
+import os
 import socket
 from typing import TYPE_CHECKING, Final
 
@@ -354,7 +355,7 @@ class RinnaiLocalClient:
             ) from err
         except OSError as err:
             raise RinnaiConnectionError(
-                f"Cannot talk to the Module's console: {type(err).__name__}"
+                f"Cannot talk to the Module's console: {_failure(err)}"
             ) from err
         except UnicodeDecodeError as err:
             raise RinnaiApiError(
@@ -370,6 +371,11 @@ class RinnaiLocalClient:
                 f"{_SENDER} closed the connection without answering {verb!r}"
             )
         return lines
+
+
+def _failure(err: OSError) -> str:
+    """Say what failed in words, without the address asyncio's message holds."""
+    return os.strerror(err.errno) if err.errno else "the connection failed"
 
 
 async def _connect(
